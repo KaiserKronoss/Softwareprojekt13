@@ -1,0 +1,150 @@
+* {
+    box-sizing: border-box;
+}
+
+:root {
+    font-family: Arial, Helvetica, sans-serif;
+    color: #172433;
+    background: #f3f6fa;
+}
+
+body {
+    margin: 0;
+}
+
+.site-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    padding: 20px 28px;
+    background: #fff;
+    border-bottom: 1px solid #dce4ed;
+}
+
+h1 {
+    font-size: 1.6rem;
+    margin: 3px 0 5px;
+}
+
+h2 {
+    font-size: 1.15rem;
+    margin: 0 0 10px;
+}
+
+p {
+    margin: 5px 0;
+    line-height: 1.5;
+}
+
+.header-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+button {
+    background: #20659a;
+    color: white;
+    border: none;
+    border-radius: 7px;
+    padding: 10px 13px;
+    cursor: pointer;
+    font: inherit;
+}
+
+button:hover {
+    background: #184e77;
+}
+
+button:focus-visible,
+input:focus-visible {
+    outline: 3px solid #71aede;
+    outline-offset: 2px;
+}
+
+button.secondary {
+    background: #e6edf4;
+    color: #18344c;
+}
+
+button.secondary:hover {
+    background: #d6e1ec;
+}
+
+.app-layout {
+    display: grid;
+    grid-template-columns: minmax(240px, 290px) minmax(0, 1fr);
+    gap: 16px;
+    padding: 18px 24px;
+}
+
+.sidebar,
+.workspace {
+    background: white;
+    border: 1px solid #dce4ed;
+    border-radius: 12px;
+    padding: 18px;
+}
+
+.student-list {
+    list-style: none;
+    margin: 17px 0;
+    padding: 0;
+    display: grid;
+    gap: 7px;
+}
+
+.student-list li {
+    background: #edf3f9;
+    border: 1px solid #e1e9f0;
+    border-radius: 6px;
+    padding: 8px 10px;
+}
+
+.add-student-form {
+    margin-top: 18px;
+}
+
+.add-student-form label {
+    font-weight: bold;
+    display: block;
+    margin-bottom: 7px;
+}
+
+.inline-form {
+    display: flex;
+    gap: 6px;
+}
+
+input {
+    font: inherit;
+    width: 100%;
+    min-width: 0;
+    padding: 9px;
+    border: 1px solid #aebed0;
+    border-radius: 6px;
+}
+
+.status {
+    min-height: 24px;
+    margin: 12px 0;
+    color: #2c5273;
+    font-weight: bold;
+}
+
+.status.error {
+    color: #a32c2c;
+}
+
+@media (max-width: 820px) {
+    .site-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .app-layout {
+        grid-template-columns: 1fr;
+        padding: 12px;
+    }
+}

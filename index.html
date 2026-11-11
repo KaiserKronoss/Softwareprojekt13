@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sitzplan-Generator</title>
+  <link rel="stylesheet" href="./css/style.css">
+  <link rel="stylesheet" href="./css/editor.css">
+  <link rel="stylesheet" href="./css/print.css">
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div>
+      <h1>Sitzplan-Generator</h1>
+      <p id="project-info">Beispieldaten werden geladen …</p>
+    </div>
+    <div class="header-actions">
+      <button id="shuffle-btn" type="button">Zufällig verteilen</button>
+      <button id="print-btn" type="button" class="secondary">Drucken / PDF</button>
+    </div>
+  </header>
+
+  <main class="app-layout">
+    <aside class="sidebar" aria-labelledby="students-title">
+      <h2 id="students-title">Schüler</h2>
+      <ul id="student-list" class="student-list" aria-live="polite"></ul>
+      <form id="add-student-form" class="add-student-form">
+        <label for="student-name">Neuer Schüler</label>
+        <div class="inline-form">
+          <input id="student-name" name="name" type="text" placeholder="Name" required maxlength="80">
+          <button type="submit">Hinzufügen</button>
+        </div>
+      </form>
+    </aside>
+
+    <section class="workspace" aria-labelledby="room-title">
+      <h2 id="room-title">Raumansicht</h2>
+      <svg id="room-svg" role="img" aria-label="Raumansicht mit Tischen und Sitzplätzen"></svg>
+      <p id="status" class="status" role="status" aria-live="polite">Bereit.</p>
+    </section>
+  </main>
+</body>
+</html>

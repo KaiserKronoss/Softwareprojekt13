@@ -1,0 +1,44 @@
+#room-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    min-height: 280px;
+    background: #fff;
+}
+
+.room-border {
+    fill: #fff;
+    stroke: #7892ac;
+    stroke-width: 5;
+}
+
+.board {
+    fill: #2c5a59;
+}
+
+.board-label {
+    fill: white;
+    text-anchor: middle;
+    font-size: 20px;
+    font-weight: bold;
+}
+
+.table-top {
+    fill: #d5e6f6;
+    stroke: #416f95;
+    stroke-width: 2;
+}
+
+.chair {
+    fill: #9ec1df;
+    stroke: #416f95;
+    stroke-width: 2;
+}
+
+.chair-label {
+    fill: #20374e;
+    text-anchor: middle;
+    dominant-baseline: middle;
+    font-size: 12px;
+    font-weight: bold;
+}
