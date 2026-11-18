@@ -5,6 +5,10 @@ export function generateSeating(students, seats) {
   }
 
   const shuffledSeats = [...seats];
+
+  // Veto-und Wunschpaare zuerst
+
+
   // Fisher-Yates, wie in C1 gewünscht
   for (let i = shuffledSeats.length - 1; i>0; i--) {
     const j = Math.floor(Math.random() * (i+1));
