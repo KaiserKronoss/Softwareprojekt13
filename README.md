@@ -1,5 +1,4 @@
 # Softwareprojekt
-Dies ist eine von ChatGPT geschriebene Anleitung.
 Wenn ihr euch unsicher seid, was zu tun ist, fragt lieber jemanden.
 
 Diese README erklärt, wie wir **gemeinsam mit Git und GitHub arbeiten**. Sie richtet sich ausdrücklich auch an alle, die GitHub noch nie benutzt haben. Lies sie bitte vor deiner ersten Änderung einmal durch.
