@@ -1,6 +1,7 @@
 // Einstiegspunkt: verbindet Module und Oberfläche. Hier möglichst wenig Fachlogik schreiben.
 import { state } from "../data/example-project.js";
 import { renderStudents, addStudent } from "./students.js";
+import { parseXlsx } from "./excel-import.js";
 import { getSeats } from "./rooms.js";
 import { renderRoom } from "./editor.js";
 import { generateSeating } from "./seating.js";
@@ -12,6 +13,7 @@ const elements = {
   status: document.getElementById("status"),
   addStudentForm: document.getElementById("add-student-form"),
   studentName: document.getElementById("student-name"),
+  excelFile: document.getElementById("excelFile"),
   shuffleButton: document.getElementById("shuffle-btn"),
   printButton: document.getElementById("print-btn")
 };
@@ -45,6 +47,33 @@ elements.addStudentForm.addEventListener("submit", event => {
     elements.studentName.value = "";
     showStatus("Schüler hinzugefügt.");
   });
+});
+
+elements.excelFile.addEventListener("change", async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  elements.excelFile.disabled = true;
+  showStatus("Datei wird verarbeitet …");
+  try {
+    if (!file.name.toLowerCase().endsWith(".xlsx")) {
+      throw new Error("Bitte eine Excel-Datei im Format .xlsx auswählen.");
+    }
+    const arrayBuffer = await file.arrayBuffer();
+    const personen = await parseXlsx(arrayBuffer);
+    if (personen.length === 0) {
+      showStatus("Keine Namen oder Spalten 'Vorname' / 'Name' (oder 'Nachname') gefunden.", true);
+      return;
+    }
+    personen.forEach(p => addStudent(state, `${p.vorname} ${p.name}`));
+    render();
+    showStatus(`${personen.length} Schüler aus Excel hinzugefügt.`);
+  } catch (error) {
+    console.error(error);
+    showStatus("Fehler beim Lesen der Excel-Datei: " + error.message, true);
+  } finally {
+    elements.excelFile.disabled = false;
+    elements.excelFile.value = "";
+  }
 });
 
 elements.shuffleButton.addEventListener("click", () => {

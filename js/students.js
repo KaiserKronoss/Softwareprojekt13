@@ -9,6 +9,9 @@ export function renderStudents(listElement, students) {
 }
 
 export function addStudent(state, name) {
-  // TODO A1: Namen prüfen, eindeutige ID vergeben und Schüler hinzufügen.
-  throw new Error("Noch offen: Schüler hinzufügen (Ticket A1).");
+  name = name.trim();
+  if (!name) throw new Error("Bitte einen Namen eingeben.");
+  let number = state.students.length + 1;
+  while (state.students.some(student => student.id === `student-${number}`)) number++;
+  state.students.push({ id: `student-${number}`, name });
 }
