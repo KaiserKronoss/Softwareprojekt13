@@ -6,15 +6,24 @@ export function generateSeating(students, seats) {
 
   const shuffledSeats = [...seats];
 
-  // Veto-und Wunschpaare zuerst
+  
+  for (let i = 0; i<1000){
+      // Fisher-Yates, wie in C1 gewünscht
+    for (let i = shuffledSeats.length - 1; i>0; i--) {
+      const j = Math.floor(Math.random() * (i+1));
 
-
-  // Fisher-Yates, wie in C1 gewünscht
-  for (let i = shuffledSeats.length - 1; i>0; i--) {
-    const j = Math.floor(Math.random() * (i+1));
-
-    [shuffledSeats[i], shuffledSeats[j]] = [shuffledSeats[j], shuffledSeats[i]];
+      [shuffledSeats[i], shuffledSeats[j]] = [shuffledSeats[j], shuffledSeats[i]];
   }
+    let score = 0;
+    
+
+  // Berechnung des Scores von Veto-und Wunschpaare
+  // erneute zufällige Generierung der Sitzordnung, 
+  // Berechnung eines Genauigkeitswerts über Veto-und Wunschpaare,
+  // 1000-mal generieren, besten Wert speichern
+  }
+  
+  
   // jedem Schüler wird ein Sitz zugeordnet, der Sitz wird allerdings nicht gespeichert
   return students.map((student, index) => ({
     studentID: student.id,
