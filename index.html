@@ -24,14 +24,41 @@
   <main class="app-layout">
     <aside class="sidebar" aria-labelledby="students-title">
       <h2 id="students-title">Schüler</h2>
+    
       <ul id="student-list" class="student-list" aria-live="polite"></ul>
+    
+      <!-- Schüler hinzufügen -->
       <form id="add-student-form" class="add-student-form">
         <label for="student-name">Neuer Schüler</label>
         <div class="inline-form">
-          <input id="student-name" name="name" type="text" placeholder="Name" required maxlength="80">
+          <input
+            id="student-name"
+            name="name"
+            type="text"
+            placeholder="Name"
+            required
+            maxlength="80"
+          >
           <button type="submit">Hinzufügen</button>
         </div>
       </form>
+    
+      <!-- Tisch hinzufügen -->
+      <form id="add-table-form" class="add-table-form">
+        <h3 id="students-title">Neuer Tisch</h3>
+        <div class="inline-form">
+          <input
+            id="table-x"
+            name="X-Koordinate"
+            type="text"
+            placeholder="z.B. 30"
+            maxlength="80"
+          >
+          <button id="add-table-button" type="submit">
+            Tisch hinzufügen
+        </div>
+      </form>
+    
     </aside>
 
     <section class="workspace" aria-labelledby="room-title">

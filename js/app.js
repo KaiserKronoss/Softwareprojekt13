@@ -1,7 +1,7 @@
 // Einstiegspunkt: verbindet Module und Oberfläche. Hier möglichst wenig Fachlogik schreiben.
 import { state } from "../data/example-project.js";
 import { renderStudents, addStudent } from "./students.js";
-import { getSeats } from "./rooms.js";
+import { getSeats, newTable } from "./rooms.js";
 import { renderRoom } from "./editor.js";
 import { generateSeating } from "./seating.js";
 
@@ -13,7 +13,8 @@ const elements = {
   addStudentForm: document.getElementById("add-student-form"),
   studentName: document.getElementById("student-name"),
   shuffleButton: document.getElementById("shuffle-btn"),
-  printButton: document.getElementById("print-btn")
+  printButton: document.getElementById("print-btn"),
+  addTableForm: document.getElementById("add-table-form")
 };
 
 function showStatus(message, isError = false) {
@@ -55,6 +56,14 @@ elements.shuffleButton.addEventListener("click", () => {
 });
 
 elements.printButton.addEventListener("click", () => window.print());
+
+// Formular-Event
+elements.addTableForm.addEventListener("submit", function(event) {
+  // Verhindert das Neuladen der Seite
+  event.preventDefault();
+  newTable(state);
+  render();
+});
 
 render();
 showStatus("Beispielprojekt geladen.");
