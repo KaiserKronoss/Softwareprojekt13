@@ -1,57 +1,55 @@
 # Daten und Schnittstellen
 
-Die App verwaltet eine Klasse, einen Raum und eine Sitzzuordnung.
-`data/example-project.js` exportiert den gemeinsamen Anfangszustand als `state`.
+Die App verwaltet einen aktuellen Sitzplan und eine Sammlung gespeicherter
+Räume und Klassenlisten. Beim ersten Start lädt sie das Beispielprojekt aus
+`data/example-project.js`.
 
 ## Daten
 
-- `className`: Name der Klasse.
-- `students`: Schüler mit eindeutiger `id` und `name`.
-- `room`: Raum mit `name`, `widthCm`, `heightCm` und `tables`.
+- `className` und `students`: Klassenname und Liste aus Schüler-ID und Name.
+  Gleiche Namen können vorkommen. Die IDs unterscheiden die Personen.
+- `wishPairs` und `vetoPairs`: Jeweils eine Liste von Paaren aus zwei Schüler-IDs.
+- `room`: Raumname, Breite, Tiefe und Tische.
 - Tisch: `id`, `x`, `y`, `width`, `height`, `rotation` und `seats`.
-- Sitzplatz: eindeutige `id` sowie `x`, `y` relativ zum Tisch.
+- Sitzplatz: Eindeutige `id` und Position relativ zum Tisch.
 - `assignments`: Zuordnung von Sitzplatz-ID zu Schüler-ID,
   beispielsweise `{ "seat-1": "student-1" }`.
+- `fixedSeats`: IDs belegter Plätze, die bei der Zufallsverteilung erhalten bleiben.
 
 Positionen und Maße sind in Zentimetern angegeben, Drehungen in Grad.
-Ein Sitzplatz ist ein Stuhl, nicht ein Tisch.
+Ein Tisch hat einen oder zwei Plätze. Zwei Personen am selben Tisch gelten
+als Nachbarn.
 
 ## Module
 
-`app.js` importiert `state`, verbindet die Buttons mit den Modulen und zeichnet
-nach Änderungen die Ansicht über `render()` neu. Die Daten werden direkt verändert;
-ein Neuladen der Seite stellt den Anfangszustand wieder her.
-
-- `students.js`: `renderStudents(listElement, students)` zeigt die Liste;
-  `addStudent(state, name)` ergänzt einen Namen mit eindeutiger ID.
-- `excel-import.js`: `parseXlsx(arrayBuffer)` liest aus `sheet1.xml` einer
-  XLSX-Datei Personen als `{ vorname, name }`. Der Parser stammt aus dem
-  bereitgestellten Snippet und benötigt keine externe Bibliothek.
-- `rooms.js`: `getSeats(room)` liefert die vorhandenen Sitzplatzobjekte als flache Liste;
-  `addTable(room, tableData)` soll den Raum verändern.
-- `editor.js`: `renderRoom(svg, room, students, assignments)` zeichnet die Ansicht.
-- `seating.js`: `generateSeating(students, seats)` liefert eine neue Zuordnung.
-  Die Funktion verändert weder Eingabedaten noch Oberfläche.
-
-## Schülerliste aus Excel ergänzen
-
-In der Seitenleiste eine `.xlsx`-Datei auswählen. Die erste Zeile enthält
-`Vorname` und `Name` oder `Nachname`; die Reihenfolge der Spalten ist egal.
-Leere Namenszeilen werden übersprungen. Wie im Snippet reicht auch eine der
-Namensspalten aus. `app.js` verbindet Vor- und Nachname, ergänzt die vorhandene
-Liste über `addStudent()` und zeichnet die Ansicht neu. Gleiche Namen werden
-als getrennte Schüler übernommen. Die Datei wird lokal im Browser verarbeitet.
-Der Import unterstützt keine alten `.xls`-Dateien und liest nur `sheet1.xml`.
-Wie bei manuellen Änderungen geht die Liste beim Neuladen der Seite verloren.
+- `app.js` verbindet Formulare und Buttons mit den Fachmodulen. Nach einer
+  Änderung zeichnet es die Ansicht neu und speichert den aktuellen Zustand.
+- `students.js` verwaltet die Liste. Beim Entfernen einer Person werden auch
+  ihr Platz und ihre Paarregeln entfernt.
+- `excel-import.js` liest aus dem ersten Tabellenblatt einer `.xlsx`-Datei
+  die Spalten `Vorname` und `Name` oder `Nachname`. Eine Namensspalte
+  genügt. Die Kopfzeile steht in der ersten Zeile.
+- `rooms.js` erstellt Raumvorlagen und Tische, berechnet Stuhlpositionen und
+  begrenzt die Tischposition auf den Raum. `getSeats(room)` liefert die
+  Plätze als Liste und ergänzt bei jedem Platz die zugehörige Tisch-ID.
+- `editor.js` zeichnet das SVG und verarbeitet Zeiger- und Tastaturereignisse.
+  Beim Ziehen ändert sich zuerst nur die Anzeige. Loslassen übernimmt die Position.
+- `seating.js` setzt, tauscht und verteilt Schüler. Die Suche lässt Plätze,
+  die fixiert sind, unverändert und schließt Vetoverstöße aus. Sie sucht unter
+  den gültigen Verteilungen eine mit möglichst wenigen offenen Wünschen.
+  Bei Platzmangel, unlösbaren Vetos oder Erreichen des Suchlimits ohne Ergebnis
+  meldet sie einen Fehler. Der bisherige Plan bleibt erhalten.
+- `storage.js` validiert beim Laden die Daten und verwendet `localStorage`
+  für den Sitzplan und die Sammlung. Raum- und Klassenexporte sind JSON-Dateien.
+  Ein Klassenexport enthält auch die Wunsch- und Vetopaare. Beim Laden oder
+  Importieren eines Raums oder einer Klasse beginnt die Sitzzuordnung leer.
+- `css/print.css` formatiert den Plan mit vollständigen Namen für A4 quer.
+  Der Druckbutton öffnet den Dialog des Browsers, in dem auch PDF gewählt werden kann.
 
 ## Regeln für die Zusammenarbeit
 
-1. IDs bleiben eindeutig; Schüler über ihre ID identifizieren.
+1. Personen und Plätze über ihre IDs identifizieren.
 2. Jeder Schüler darf höchstens einmal zugeordnet werden.
 3. Ein Sitzplatz hat höchstens einen Schüler.
-4. Bei Platzmangel einen verständlichen Fehler melden.
-5. Namen mit `textContent` anzeigen.
-6. Geometrie im Datenmodell ändern; SVG ist nur die Ansicht.
-
-Neue Datenfelder und Schnittstellen vor einer Erweiterung gemeinsam absprechen.
-Der Druckbutton verwendet `window.print()` und `css/print.css`.
+4. Namen mit `textContent` anzeigen.
+5. Geometrie im Datenmodell ändern. Das SVG zeigt den Zustand.

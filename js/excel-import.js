@@ -4,7 +4,7 @@
  */
 export async function parseXlsx(arrayBuffer) {
   const view = new DataView(arrayBuffer);
-  const files = {};
+  const files = new Map();
 
   // 1. ZIP-Inhaltsverzeichnis lesen. Anders als lokale Header enthält es
   // die Dateigrößen auch bei ZIP-Dateien mit nachgestellten Data Descriptors.
@@ -40,13 +40,13 @@ export async function parseXlsx(arrayBuffer) {
     const dataOffset = localOffset + 30 + view.getUint16(localOffset + 26, true) +
       view.getUint16(localOffset + 28, true);
     const compressedData = new Uint8Array(arrayBuffer, dataOffset, compressedSize);
-    files[fileName] = { compressionMethod, compressedData };
+    files.set(fileName, { compressionMethod, compressedData });
     offset += 46 + fileNameLength + extraFieldLength + commentLength;
   }
 
   // Hilfsfunktion zum Entpacken oder Lesen einer Datei aus dem ZIP.
   async function getFileText(filename) {
-    const file = files[filename];
+    const file = files.get(filename);
     if (!file) return null;
     if (file.compressionMethod === 0) {
       return new TextDecoder().decode(file.compressedData);
@@ -67,7 +67,7 @@ export async function parseXlsx(arrayBuffer) {
     return doc;
   }
   function getText(element) {
-    return Array.from(element.getElementsByTagName("t"), t => t.textContent).join("");
+    return Array.from(element.getElementsByTagNameNS("*", "t"), t => t.textContent).join("");
   }
 
   // 2. Shared Strings laden (Excel speichert Texte oft zentral).
@@ -76,28 +76,43 @@ export async function parseXlsx(arrayBuffer) {
   if (sharedStringsXml) {
     const doc = parseXml(sharedStringsXml);
     // Ein Eintrag kann mehrere formatierte Textteile enthalten.
-    for (const item of doc.getElementsByTagName("si")) {
+    for (const item of doc.getElementsByTagNameNS("*", "si")) {
       sharedStrings.push(getText(item));
     }
   }
 
-  // 3. Wie im Snippet das Tabellenblatt sheet1.xml laden.
-  const sheet1Xml = await getFileText("xl/worksheets/sheet1.xml");
-  if (!sheet1Xml) throw new Error("Das Tabellenblatt 'sheet1.xml' wurde in der Excel-Datei nicht gefunden.");
-  const sheetDoc = parseXml(sheet1Xml);
-  const rows = sheetDoc.getElementsByTagName("row");
+  // 3. Das erste Blatt aus der Arbeitsmappe wählen. Nach Löschen oder Umsortieren
+  // kann die zugehörige XML-Datei eine andere Nummer als 1 haben.
+  let sheetPath = "xl/worksheets/sheet1.xml";
+  const workbook = await getFileText("xl/workbook.xml");
+  const relationships = await getFileText("xl/_rels/workbook.xml.rels");
+  if (workbook && relationships) {
+    const firstSheet = parseXml(workbook).getElementsByTagNameNS("*", "sheet")[0];
+    const id = Array.from(firstSheet?.attributes ?? []).find(attribute => attribute.localName === "id")?.value;
+    const links = parseXml(relationships).getElementsByTagNameNS("*", "Relationship");
+    const link = Array.from(links).find(item => item.getAttribute("Id") === id);
+    if (!link || link.getAttribute("TargetMode") === "External") {
+      throw new Error("Das erste Tabellenblatt konnte nicht gefunden werden.");
+    }
+    const base = "https://xlsx.invalid/xl/workbook.xml";
+    const path = new URL(link.getAttribute("Target"), base);
+    sheetPath = decodeURIComponent(path.pathname.slice(1));
+  }
+  const sheetXml = await getFileText(sheetPath);
+  if (!sheetXml) throw new Error("Das erste Tabellenblatt fehlt in der Excel-Datei.");
+  const rows = parseXml(sheetXml).getElementsByTagNameNS("*", "row");
   const dataRows = [];
   const headers = {};
 
   // 4. Zeilen und Zellen durchgehen.
   for (let i = 0; i < rows.length; i++) {
-    const cNodes = rows[i].getElementsByTagName("c");
+    const cNodes = rows[i].getElementsByTagNameNS("*", "c");
     const rowData = {};
     for (let j = 0; j < cNodes.length; j++) {
       const c = cNodes[j];
       const r = c.getAttribute("r"); // z.B. A1, B1
       const t = c.getAttribute("t");
-      const vNode = c.getElementsByTagName("v")[0];
+      const vNode = c.getElementsByTagNameNS("*", "v")[0];
       if (!r || t === "e" || (!vNode && t !== "inlineStr")) continue;
 
       let val = t === "inlineStr" ? getText(c) : vNode.textContent;

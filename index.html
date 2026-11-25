@@ -15,7 +15,7 @@
   <header class="site-header">
     <div>
       <h1>Sitzplan-Generator</h1>
-      <p id="project-info">Beispieldaten werden geladen …</p>
+      <p id="project-info">Sitzplan wird geladen …</p>
     </div>
     <div class="header-actions">
       <button id="shuffle-btn" type="button">Zufällig verteilen</button>
@@ -24,28 +24,133 @@
   </header>
 
   <main class="app-layout">
+    <section class="workspace" aria-labelledby="room-title">
+      <h2 id="room-title">Raumansicht</h2>
+      <p id="status" class="status" role="status">Sitzplan wird geladen …</p>
+      <p id="pair-warning" class="error screen-only" hidden></p>
+      <p class="hint screen-only">Tische lassen sich ziehen. Wähle einen Stuhl zum Platzieren oder Tauschen.</p>
+      <svg id="room-svg" role="group" aria-label="Raumansicht mit Tischen und Sitzplätzen"></svg>
+      <div id="print-roster" class="print-only"></div>
+
+      <div class="workspace-tools screen-only">
+        <fieldset>
+          <legend>Sitzplätze</legend>
+          <form id="seat-form" class="form-grid">
+            <label>Sitzplatz<select id="seat-select"></select></label>
+            <label>Schüler/in<select id="seat-student"></select></label>
+            <div class="actions span-all">
+              <button id="place-btn" type="submit">Platzieren / tauschen</button>
+              <button id="clear-seat" type="button" class="secondary">Platz leeren</button>
+              <label class="check-label"><input id="fix-seat" type="checkbox"> Platz fixieren</label>
+            </div>
+          </form>
+          <p class="hint">Manuell gesetzte Plätze sind fixiert und bleiben beim Verteilen erhalten.</p>
+        </fieldset>
+
+        <details open>
+          <summary>Tische bearbeiten</summary>
+          <form id="table-form" class="form-grid">
+            <label class="span-all">Tisch<select id="table-select"></select></label>
+            <label>Breite (cm)<input id="table-width" type="number" min="46" step="any" required></label>
+            <label>Tiefe (cm)<input id="table-height" type="number" min="30" step="any" required></label>
+            <label>Plätze<select id="table-seats"><option value="2">2 Plätze</option><option value="1">1 Platz</option></select></label>
+            <label>Richtung<select id="table-direction"></select></label>
+            <div id="table-position" class="form-grid span-all" hidden>
+              <label>X-Position (cm)<input id="table-x" type="number" step="any" required></label>
+              <label>Y-Position (cm)<input id="table-y" type="number" step="any" required></label>
+            </div>
+            <div class="actions span-all">
+              <button id="save-table" type="submit">Tisch hinzufügen</button>
+              <button id="remove-table" type="button" class="secondary" hidden>Tisch entfernen</button>
+            </div>
+          </form>
+        </details>
+
+        <details class="span-all">
+          <summary>Raum und Vorlagen</summary>
+          <form id="room-form" class="form-grid room-form">
+            <label>Raumname<input id="room-name" maxlength="120" required></label>
+            <label>Breite (cm)<input id="room-width" type="number" min="100" max="5000" step="any" required></label>
+            <label>Tiefe (cm)<input id="room-height" type="number" min="100" max="5000" step="any" required></label>
+            <div class="actions"><button type="submit" class="secondary">Raum ändern</button></div>
+          </form>
+          <form id="layout-form" class="inline-form">
+            <select id="layout-select" aria-label="Tischanordnung">
+              <option value="rows">Reihen</option>
+              <option value="groups">Gruppen</option>
+              <option value="empty">Leerer Raum</option>
+            </select>
+            <button type="submit" class="secondary">Vorlage anwenden</button>
+          </form>
+        </details>
+      </div>
+    </section>
+
     <aside class="sidebar" aria-labelledby="students-title">
-      <h2 id="students-title">Schüler</h2>
-      <ul id="student-list" class="student-list" aria-live="polite"></ul>
-      <form id="add-student-form" class="add-student-form">
-        <label for="student-name">Neuer Schüler</label>
+      <h2 id="students-title">Klassenliste</h2>
+      <form id="class-form">
+        <label for="class-name">Klassenname</label>
         <div class="inline-form">
-          <input id="student-name" name="name" type="text" placeholder="Name" required maxlength="80">
+          <input id="class-name" type="text" maxlength="120" required>
+          <button type="submit" class="secondary">Ändern</button>
+        </div>
+      </form>
+      <ul id="student-list" class="student-list"></ul>
+      <form id="add-student-form" class="add-student-form">
+        <label for="student-name">Name hinzufügen</label>
+        <div class="inline-form">
+          <input id="student-name" type="text" placeholder="Vor- und Nachname" required maxlength="120">
           <button type="submit">Hinzufügen</button>
         </div>
       </form>
       <div class="add-student-form">
         <label for="excelFile">Schüler aus Excel hinzufügen</label>
         <input id="excelFile" type="file" accept=".xlsx" aria-describedby="excel-help">
-        <p id="excel-help">Ergänzt die Liste. Erste Zeile: Vorname und Name (oder Nachname). Nur .xlsx.</p>
+        <p id="excel-help" class="hint">Erste Zeile der .xlsx-Datei: Vorname und Name oder Nachname.</p>
       </div>
-    </aside>
 
-    <section class="workspace" aria-labelledby="room-title">
-      <h2 id="room-title">Raumansicht</h2>
-      <svg id="room-svg" role="img" aria-label="Raumansicht mit Tischen und Sitzplätzen"></svg>
-      <p id="status" class="status" role="status" aria-live="polite">Bereit.</p>
-    </section>
+      <details>
+        <summary>Wunsch- und Vetopaare</summary>
+        <p class="hint">Als Nachbarn gelten zwei Personen am selben Tisch. Vetos sind verbindlich, Wünsche werden möglichst erfüllt.</p>
+        <form id="pair-form" class="form-grid">
+          <label>Erste Person<select id="pair-first" required></select></label>
+          <label>Zweite Person<select id="pair-second" required></select></label>
+          <label>Regel<select id="pair-type">
+            <option value="wishPairs">Wunschpaar</option>
+            <option value="vetoPairs">Vetopaar</option>
+          </select></label>
+          <div class="actions"><button id="add-pair" type="submit" class="secondary">Hinzufügen</button></div>
+        </form>
+        <ul id="pair-list" class="pair-list"></ul>
+      </details>
+
+      <details>
+        <summary>Speichern und Dateien</summary>
+        <p class="hint">Der aktuelle Sitzplan wird automatisch in diesem Browser gespeichert.
+          Laden und Importieren setzen die Sitzzuordnung zurück.</p>
+        <fieldset>
+          <legend>Klassenlisten</legend>
+          <label>Gespeicherte Klassenliste<select id="saved-class"></select></label>
+          <div class="actions">
+            <button id="save-class" type="button" class="secondary">Speichern</button>
+            <button id="load-class" type="button" class="secondary">Laden</button>
+            <button id="new-class" type="button" class="secondary">Neue Klasse</button>
+            <button id="export-class" type="button" class="secondary">JSON exportieren</button>
+          </div>
+          <label>Klassenliste importieren<input id="import-class" type="file" accept=".json,application/json"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Räume</legend>
+          <label>Gespeicherter Raum<select id="saved-room"></select></label>
+          <div class="actions">
+            <button id="save-room" type="button" class="secondary">Speichern</button>
+            <button id="load-room" type="button" class="secondary">Laden</button>
+            <button id="export-room" type="button" class="secondary">JSON exportieren</button>
+          </div>
+          <label>Raum importieren<input id="import-room" type="file" accept=".json,application/json"></label>
+        </fieldset>
+      </details>
+    </aside>
   </main>
 </body>
 </html>

@@ -36,5 +36,8 @@ export const state = {
       }
     ]
   },
-  "assignments": {}
+  "assignments": {},
+  "fixedSeats": [],
+  "wishPairs": [],
+  "vetoPairs": []
 };
