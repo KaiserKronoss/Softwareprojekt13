@@ -42,3 +42,7 @@
     font-size: 12px;
     font-weight: bold;
 }
+
+.table-top { cursor: pointer; }
+.table-top.selected { stroke: #2980b9; stroke-width: 4; }
+#room-svg { user-select: none; }

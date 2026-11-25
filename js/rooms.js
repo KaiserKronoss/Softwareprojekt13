@@ -4,6 +4,14 @@ export function getSeats(room) {
 }
 
 export function addTable(room, tableData) {
-  // TODO B1: Tisch erzeugen; eindeutige IDs und gültige Maße sicherstellen.
   throw new Error("Noch offen: Tisch hinzufügen (Ticket B1).");
+}
+
+// Funktion zum Rotieren der Tische inkl. der Stühle (0-360°)
+export function rotateTable(room, tableID, degrees) { 
+  const table = room.tables.find(t => t.id === tableID);
+  if (!table) {
+    throw new Error("Tisch" + tableID + "nicht gefunden.");
+  }
+  table.rotation = (((table.rotation + degrees) % 360) + 360) % 360;
 }

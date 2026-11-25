@@ -1,7 +1,6 @@
-// Einstiegspunkt: verbindet Module und Oberfläche. Hier möglichst wenig Fachlogik schreiben.
 import { state } from "../data/example-project.js";
 import { renderStudents, addStudent } from "./students.js";
-import { getSeats } from "./rooms.js";
+import { getSeats, rotateTable } from "./rooms.js";
 import { renderRoom } from "./editor.js";
 import { generateSeating } from "./seating.js";
 
@@ -16,15 +15,35 @@ const elements = {
   printButton: document.getElementById("print-btn")
 };
 
+let selectedTableId = null;   
+
 function showStatus(message, isError = false) {
   elements.status.textContent = message;
   elements.status.classList.toggle("error", isError);
+} 
+
+// Informationsanzeige bezüglich des Rotierens
+function handleTableSelect(tableId) {
+  selectedTableId = tableId;
+  showStatus(tableId
+    ? "Tisch ausgewählt – Mausrad oder R zum Drehen, Esc zum Abwählen."
+    : "Auswahl aufgehoben.");
+  render();
+}
+
+// Ausführung der Rotation
+function handleTableRotate(tableId, degrees) {
+  perform(() => rotateTable(state.room, tableId, degrees));
 }
 
 function render() {
   elements.info.textContent = `${state.className} · ${state.room.name} · ${state.students.length} Schüler`;
   renderStudents(elements.studentList, state.students);
-  renderRoom(elements.roomSvg, state.room, state.students, state.assignments);
+  renderRoom(elements.roomSvg, state.room, state.students, state.assignments, {
+    selectedTableId,
+    onTableSelect: handleTableSelect,
+    onTableRotate: handleTableRotate
+  });
 }
 
 function perform(action) {
@@ -47,6 +66,7 @@ elements.addStudentForm.addEventListener("submit", event => {
   });
 });
 
+// Knopf zum Durchmixen des Sitzplans
 elements.shuffleButton.addEventListener("click", () => {
   perform(() => {
     state.assignments = generateSeating(state.students, getSeats(state.room));
@@ -55,6 +75,17 @@ elements.shuffleButton.addEventListener("click", () => {
 });
 
 elements.printButton.addEventListener("click", () => window.print());
+
+// Zuordnung der Funktionen zu den Knöpfen
+document.addEventListener("keydown", event => {
+  if (event.target.matches("input, textarea")) return;   
+
+  if (event.key === "Escape") {
+    handleTableSelect(null);
+  } else if ((event.key === "r" || event.key === "R") && selectedTableId) {
+    handleTableRotate(selectedTableId, event.shiftKey ? -90 : 90);
+  }
+});
 
 render();
 showStatus("Beispielprojekt geladen.");
