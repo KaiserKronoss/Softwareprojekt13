@@ -32,6 +32,10 @@ als Nachbarn.
 - `rooms.js` erstellt Raumvorlagen und Tische, berechnet Stuhlpositionen und
   begrenzt die Tischposition auf den Raum. `getSeats(room)` liefert die
   Plätze als Liste und ergänzt bei jedem Platz die zugehörige Tisch-ID.
+  Benedikts `newTable(state, tableData)` fügt den Tisch mit Stühlen und gültiger
+  Position zu `state.room.tables` hinzu. Adams `rotateTable()` ändert den Winkel.
+  `rotateTableAndFit()` wendet die Drehung auf eine Kopie an und begrenzt die
+  neue Position vor dem Übernehmen.
 - `editor.js` zeichnet das SVG und verarbeitet Zeiger- und Tastaturereignisse.
   Beim Ziehen ändert sich zuerst nur die Anzeige. Loslassen übernimmt die Position.
 - `seating.js` setzt, tauscht und verteilt Schüler. Die Suche lässt Plätze,

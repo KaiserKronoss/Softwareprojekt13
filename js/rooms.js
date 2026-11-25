@@ -78,19 +78,17 @@ function nextId(prefix, ids) {
   return id;
 }
 
-function makeTable(room, { width, height, seatCount, rotation }, previousTable) {
-  checkTableSize({ width, height, seatCount, rotation });
+function makeSeats(room, width, height, seatCount, previousSeats = []) {
   const seatIds = new Set(getSeats(room).map(seat => seat.id));
   const seats = [];
   for (let index = 0; index < seatCount; index++) {
     seats.push({
-      id: previousTable?.seats[index]?.id ?? nextId("seat", seatIds),
+      id: previousSeats[index]?.id ?? nextId("seat", seatIds),
       x: (index + 0.5) * width / seatCount,
       y: height + CHAIR_RADIUS + 3
     });
   }
-  const id = previousTable?.id ?? nextId("table", new Set(room.tables.map(table => table.id)));
-  return { id, width, height, rotation, seats };
+  return seats;
 }
 
 function findFreePosition(room, table) {
@@ -125,19 +123,66 @@ function findFreePosition(room, table) {
   throw new Error("Für diesen Tisch ist kein freier Platz vorhanden. Maße ändern oder einen Tisch verschieben.");
 }
 
-export function addTable(room, tableData = DEFAULT_TABLE) {
-  const table = makeTable(room, { ...DEFAULT_TABLE, ...tableData });
-  const position = tableData.x === undefined
-    ? findFreePosition(room, table)
-    : fitTablePosition(room, table, tableData.x, tableData.y);
-  Object.assign(table, position);
-  room.tables.push(table);
-  return table;
+// Wie bei Benedikt wird zuerst das Tischobjekt erstellt und dann in die Tischliste eingefügt.
+export function newTable(state, tableData = DEFAULT_TABLE) {
+  const room = state.room;
+  const { x, y, width, height, seatCount, rotation } = { ...DEFAULT_TABLE, ...tableData };
+  checkTableSize({ width, height, seatCount, rotation });
+  const newTable = {
+    id: nextId("table", new Set(room.tables.map(table => table.id))),
+    x,
+    y,
+    width,
+    height,
+    rotation,
+    seats: makeSeats(room, width, height, seatCount)
+  };
+  const position = x === undefined
+    ? findFreePosition(room, newTable)
+    : fitTablePosition(room, newTable, x, y);
+  Object.assign(newTable, position);
+  state.room.tables.push(newTable);
+  return newTable;
+}
+
+export function addTable(room, tableData) {
+  return newTable({ room }, tableData);
+}
+
+// Adams Funktion zum Rotieren der Tische inkl. der Stühle (0-360°)
+export function rotateTable(room, tableID, degrees) {
+  const table = room.tables.find(t => t.id === tableID);
+  if (!table) {
+    throw new Error("Tisch" + tableID + "nicht gefunden.");
+  }
+  table.rotation = (((table.rotation + degrees) % 360) + 360) % 360;
+}
+
+export function rotateTableAndFit(room, table, degrees) {
+  // Erst eine Kopie drehen und prüfen. Bei einem Fehler behält der Raum seinen bisherigen Tisch.
+  const rotatedTable = { ...table };
+  rotateTable({ tables: [rotatedTable] }, table.id, degrees);
+  if (!Object.hasOwn(DIRECTIONS, rotatedTable.rotation)) {
+    throw new Error("Bitte eine Tischrichtung in 90°-Schritten wählen.");
+  }
+  const position = fitTablePosition(room, rotatedTable, table.x, table.y);
+  return { ...rotatedTable, ...position };
 }
 
 export function updateTable(room, table, tableData) {
-  const updated = makeTable(room, tableData, table);
-  return { ...updated, ...fitTablePosition(room, updated, tableData.x, tableData.y) };
+  checkTableSize(tableData);
+  const { x, y, width, height, seatCount, rotation } = tableData;
+  const updated = {
+    id: table.id,
+    x,
+    y,
+    width,
+    height,
+    rotation: table.rotation,
+    seats: makeSeats(room, width, height, seatCount, table.seats)
+  };
+  // Das Menü gibt die Zielrichtung an, rotateTable erwartet die Änderung in Grad.
+  return rotateTableAndFit(room, updated, rotation - table.rotation);
 }
 
 export function createLayout(room, layout, studentCount) {

@@ -2,7 +2,9 @@
 import { state } from "../data/example-project.js";
 import { renderStudents, addStudent, removeStudent } from "./students.js";
 import { parseXlsx } from "./excel-import.js";
-import { addTable, createLayout, DEFAULT_TABLE, DIRECTIONS, getSeats, resizeRoom, updateTable } from "./rooms.js";
+import {
+  createLayout, DEFAULT_TABLE, DIRECTIONS, getSeats, newTable, resizeRoom, rotateTableAndFit, updateTable
+} from "./rooms.js";
 import { connectRoomEditor, renderRoom } from "./editor.js";
 import { clearSeat, generateSeating, getSeatingConflicts, placeStudent, setSeatFixed } from "./seating.js";
 import { classData, exportData, importData, loadWorkspace, saveWorkspace } from "./storage.js";
@@ -305,7 +307,7 @@ onSubmit("table-form", () => perform(() => {
     rotation: Number(element("table-direction").value)
   };
   if (index === -1) {
-    selection.tableId = addTable(state.room, tableData).id;
+    selection.tableId = newTable(state, tableData).id;
   } else {
     const table = state.room.tables[index];
     const updated = updateTable(state.room, table, {
@@ -317,6 +319,22 @@ onSubmit("table-form", () => perform(() => {
   syncTableForm();
   return index === -1 ? "Tisch hinzugefügt." : "Tisch geändert.";
 }));
+
+// Adams Tastenkürzel für den ausgewählten Tisch.
+document.addEventListener("keydown", event => {
+  if (event.key.toLowerCase() !== "r" || !selection.tableId || event.repeat) return;
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+  event.preventDefault();
+  perform(() => {
+    const index = state.room.tables.findIndex(table => table.id === selection.tableId);
+    const table = state.room.tables[index];
+    const degrees = event.shiftKey ? -90 : 90;
+    state.room.tables[index] = rotateTableAndFit(state.room, table, degrees);
+    syncTableForm();
+    return "Tisch gedreht.";
+  });
+});
 
 element("remove-table").addEventListener("click", () => perform(() => {
   const id = selection.tableId;
