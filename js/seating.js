@@ -1,39 +1,66 @@
 // Team C: Reine Funktionen. Keine DOM- oder localStorage-Zugriffe in dieser Datei.
-export function generateSeating(students, seats) {
+const SEARCH_ATTEMPTS = 1000;
+
+function shuffle(items) {
+  const shuffled = [...items];
+
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  return shuffled;
+}
+
+function areNeighbors(firstStudentId, secondStudentId, seatsByStudentId) {
+  const firstSeat = seatsByStudentId.get(firstStudentId);
+  const secondSeat = seatsByStudentId.get(secondStudentId);
+
+  return firstSeat?.tableId != null
+    && firstSeat.tableId === secondSeat?.tableId;
+}
+
+function scoreAssignment(seatsByStudentId, wishPairs, vetoPairs) {
+  const vetoViolations = vetoPairs.reduce((count, [firstId, secondId]) => (
+    count + Number(areNeighbors(firstId, secondId, seatsByStudentId))
+  ), 0);
+  const unfulfilledWishes = wishPairs.reduce((count, [firstId, secondId]) => (
+    count + Number(!areNeighbors(firstId, secondId, seatsByStudentId))
+  ), 0);
+
+  return { vetoViolations, unfulfilledWishes };
+}
+
+function isBetterScore(candidate, best) {
+  return candidate.vetoViolations < best.vetoViolations
+    || (candidate.vetoViolations === best.vetoViolations
+      && candidate.unfulfilledWishes < best.unfulfilledWishes);
+}
+
+export function generateSeating(students, seats, { wishPairs = [], vetoPairs = [] } = {}) {
   if (seats.length < students.length) {
     throw new Error("Es gibt nicht genug Sitze für alle Schüler!");
   }
 
-  const shuffledSeats = [...seats];
+  const attempts = wishPairs.length || vetoPairs.length ? SEARCH_ATTEMPTS : 1;
+  let bestAssignment;
+  let bestScore;
 
-  
-  for (let i = 0; i<1000){
-      // Fisher-Yates, wie in C1 gewünscht
-    for (let i = shuffledSeats.length - 1; i>0; i--) {
-      const j = Math.floor(Math.random() * (i+1));
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const shuffledSeats = shuffle(seats);
+    const seatsByStudentId = new Map(
+      students.map((student, index) => [student.id, shuffledSeats[index]])
+    );
+    const assignment = Object.fromEntries(
+      students.map((student, index) => [shuffledSeats[index].id, student.id])
+    );
+    const score = scoreAssignment(seatsByStudentId, wishPairs, vetoPairs);
 
-      [shuffledSeats[i], shuffledSeats[j]] = [shuffledSeats[j], shuffledSeats[i]];
+    if (!bestScore || isBetterScore(score, bestScore)) {
+      bestAssignment = assignment;
+      bestScore = score;
+    }
   }
-    let score = 0;
-    
 
-  // Berechnung des Scores von Veto-und Wunschpaare
-  // erneute zufällige Generierung der Sitzordnung, 
-  // Berechnung eines Genauigkeitswerts über Veto-und Wunschpaare,
-  // 1000-mal generieren, besten Wert speichern
-  }
-  
-  
-  // jedem Schüler wird ein Sitz zugeordnet, der Sitz wird allerdings nicht gespeichert
-  return students.map((student, index) => ({
-    studentID: student.id,
-    seatId: shuffledSeats[index].id
-  }));
-  
-  // TODO C1: Schüler zufällig auf Plätze verteilen; keine Duplikate, Fehler bei Platzmangel.
-  // Erwartete Rückgabe: { seatId: studentId, ... }.
-  // zum Beispiel: [studentId: 1, seatId: 103
-  //                studentId: 2, seatId: 101]
-  //throw new Error("Noch offen: Sitzverteilung (Ticket C1).");
-
+  return bestAssignment;
 }

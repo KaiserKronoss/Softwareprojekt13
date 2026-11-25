@@ -1,6 +1,8 @@
 // Team B: Raumdaten. Stühle sind eigenständige Sitzplätze mit IDs.
 export function getSeats(room) {
-  return room.tables.flatMap(table => table.seats);
+  return room.tables.flatMap(table => (
+    table.seats.map(seat => ({ ...seat, tableId: table.id }))
+  ));
 }
 
 export function addTable(room, tableData) {

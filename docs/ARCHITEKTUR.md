@@ -24,10 +24,15 @@ ein Neuladen der Seite stellt den Anfangszustand wieder her.
 
 - `students.js`: `renderStudents(listElement, students)` zeigt die Liste;
   `addStudent(state, name)` soll den Zustand verändern.
-- `rooms.js`: `getSeats(room)` liefert die vorhandenen Sitzplatzobjekte als flache Liste;
+- `rooms.js`: `getSeats(room)` liefert die vorhandenen Sitzplatzobjekte als flache Liste
+  mit ihrer jeweiligen `tableId`;
   `addTable(room, tableData)` soll den Raum verändern.
 - `editor.js`: `renderRoom(svg, room, students, assignments)` zeichnet die Ansicht.
-- `seating.js`: `generateSeating(students, seats)` liefert eine neue Zuordnung.
+- `seating.js`: `generateSeating(students, seats, { wishPairs, vetoPairs })`
+  liefert eine neue Zuordnung von Sitzplatz-ID zu Schüler-ID. Ein Paar wird als
+  `[studentId, studentId]` angegeben; Plätze am selben Tisch gelten als benachbart.
+  Bei Paarregeln werden bis zu 1000 zufällige Zuordnungen bewertet. Veto-Verstöße
+  werden zuerst minimiert, danach unerfüllte Wünsche.
   Die Funktion verändert weder Eingabedaten noch Oberfläche.
 
 ## Regeln für die Zusammenarbeit
