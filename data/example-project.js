@@ -31,7 +31,6 @@ export const state = {
         "rotation": 0,
         "seats": [
           {"id": "seat-3", "x": 33, "y": 91},
-          {"id": "seat-4", "x": 92, "y": 91}
         ]
       }
     ]

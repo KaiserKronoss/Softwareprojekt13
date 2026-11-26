@@ -13,7 +13,8 @@ const elements = {
   addStudentForm: document.getElementById("add-student-form"),
   studentName: document.getElementById("student-name"),
   shuffleButton: document.getElementById("shuffle-btn"),
-  printButton: document.getElementById("print-btn")
+  printButton: document.getElementById("print-btn"),
+  body: document.getElementById("body")
 };
 
 function showStatus(message, isError = false) {
@@ -35,6 +36,46 @@ function perform(action) {
     showStatus(error.message, true);
   }
 }
+
+let table_moving = {"id":-1, "x_diff":-1,"y_diff":-1}
+
+
+elements.body.addEventListener("mouseup", ()=> {
+  table_moving.id = -1
+  table_moving.x_diff = -1
+  table_moving.y_diff = -1
+})
+
+elements.roomSvg.addEventListener("mousemove", (event) => {
+  if (table_moving.id != -1){
+    for (const table of state.room.tables){
+      if (table.id == table_moving.id){
+        const point = new DOMPoint(event.clientX, event.clientY)
+        const { x, y } = point.matrixTransform(elements.roomSvg.getScreenCTM().inverse())
+        table.x = x-table_moving.x_diff
+        table.y = y-table_moving.y_diff
+        renderRoom(elements.roomSvg, state.room, state.students, state.assignments)
+      }
+    }
+
+  }
+
+})
+
+elements.roomSvg.addEventListener("mousedown", (event) => {
+  for (const table of state.room.tables){
+    const point = new DOMPoint(event.clientX, event.clientY)
+    const { x, y } = point.matrixTransform(elements.roomSvg.getScreenCTM().inverse())
+    if (table.x < x && table.x+table.width > x && 
+      table.y < y && table.y+table.height > y
+    ){
+      table_moving.x_diff = x - table.x
+      table_moving.y_diff = y - table.y
+      table_moving.id = table.id
+    }
+  }
+  
+  event.clientX})
 
 elements.addStudentForm.addEventListener("submit", event => {
   event.preventDefault();
