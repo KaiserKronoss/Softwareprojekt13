@@ -85,47 +85,61 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
 }
 
 export function connectRoomEditor(svg, { getRoom, selectTable, selectSeat, moveTable }) {
-  let drag;
+  // Beim Ziehen bleibt der beim Antippen erfasste Abstand zur Tischecke erhalten.
+  let tableMoving;
 
   function roomPoint(event) {
-    return new DOMPoint(event.clientX, event.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    const point = new DOMPoint(event.clientX, event.clientY);
+    return point.matrixTransform(svg.getScreenCTM().inverse());
   }
 
   svg.addEventListener("pointerdown", event => {
     const group = event.target.closest("[data-table-id]");
-    if (drag || event.button !== 0 || !group || event.target.closest("[data-seat-id]")) return;
+    if (tableMoving || event.button !== 0 || !group || event.target.closest("[data-seat-id]")) return;
     const table = getRoom().tables.find(item => item.id === group.dataset.tableId);
-    const origin = roomPoint(event);
-    drag = { group, table, origin, pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY };
+    const { x, y } = roomPoint(event);
+    tableMoving = {
+      id: table.id,
+      xDiff: x - table.x,
+      yDiff: y - table.y,
+      group,
+      originalTransform: group.getAttribute("transform"),
+      pointerId: event.pointerId,
+      clientX: event.clientX,
+      clientY: event.clientY
+    };
     svg.setPointerCapture(event.pointerId);
   });
 
   svg.addEventListener("pointermove", event => {
-    if (!drag || !drag.group.isConnected || event.pointerId !== drag.pointerId) return;
+    if (!tableMoving || !tableMoving.group.isConnected || event.pointerId !== tableMoving.pointerId) return;
     // Ein kleiner Abstand unterscheidet einen Klick vom Ziehen.
-    if (!drag.position && Math.hypot(event.clientX - drag.clientX, event.clientY - drag.clientY) < 4) return;
-    const point = roomPoint(event);
-    const x = Math.round(drag.table.x + point.x - drag.origin.x);
-    const y = Math.round(drag.table.y + point.y - drag.origin.y);
-    drag.position = fitTablePosition(getRoom(), drag.table, x, y);
-    drag.group.setAttribute("transform", tableTransform(drag.table, drag.position.x, drag.position.y));
+    if (!tableMoving.position && Math.hypot(event.clientX - tableMoving.clientX, event.clientY - tableMoving.clientY) < 4) return;
+    const room = getRoom();
+    const table = room.tables.find(item => item.id === tableMoving.id);
+    const { x, y } = roomPoint(event);
+    const nextX = Math.round(x - tableMoving.xDiff);
+    const nextY = Math.round(y - tableMoving.yDiff);
+    const position = fitTablePosition(room, table, nextX, nextY);
+    tableMoving.position = position;
+    tableMoving.group.setAttribute("transform", tableTransform(table, position.x, position.y));
     svg.classList.add("dragging");
   });
 
   svg.addEventListener("pointerup", event => {
-    if (!drag || event.pointerId !== drag.pointerId) return;
-    const { group, table, position } = drag;
-    drag = null;
+    if (!tableMoving || event.pointerId !== tableMoving.pointerId) return;
+    const { group, id, position } = tableMoving;
+    tableMoving = null;
     svg.classList.remove("dragging");
     if (!group.isConnected) return;
-    if (position) moveTable(table.id, position);
-    else selectTable(table.id);
+    if (position) moveTable(id, position);
+    else selectTable(id);
   });
 
   function cancelDrag(event) {
-    if (!drag || event.pointerId !== drag.pointerId) return;
-    drag.group.setAttribute("transform", tableTransform(drag.table));
-    drag = null;
+    if (!tableMoving || event.pointerId !== tableMoving.pointerId) return;
+    tableMoving.group.setAttribute("transform", tableMoving.originalTransform);
+    tableMoving = null;
     svg.classList.remove("dragging");
   }
   svg.addEventListener("pointercancel", cancelDrag);

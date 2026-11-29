@@ -37,6 +37,7 @@ als Nachbarn.
   `rotateTableAndFit()` wendet die Drehung auf eine Kopie an und begrenzt die
   neue Position vor dem Übernehmen.
 - `editor.js` zeichnet das SVG und verarbeitet Zeiger- und Tastaturereignisse.
+  Hannos Ziehlogik speichert den Abstand zwischen Zeiger und Tischposition.
   Beim Ziehen ändert sich zuerst nur die Anzeige. Loslassen übernimmt die Position.
 - `seating.js` setzt, tauscht und verteilt Schüler. Die Suche lässt Plätze,
   die fixiert sind, unverändert und schließt Vetoverstöße aus. Sie sucht unter
