@@ -1,31 +1,84 @@
 // Sitzverteilung und Paarregeln sind unabhängig von der Oberfläche.
+const SEARCH_ATTEMPTS = 1000;
 const SEARCH_LIMIT = 30000;
 
 function shuffle(items) {
   const shuffled = [...items];
+
   for (let i = shuffled.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
+
   return shuffled;
 }
 
-export function getSeatingConflicts(assignments, seats, wishPairs, vetoPairs) {
-  const tablesByStudent = new Map();
-  for (const seat of seats) {
-    if (Object.hasOwn(assignments, seat.id)) tablesByStudent.set(assignments[seat.id], seat.tableId ?? seat.id);
+function areNeighbors(firstStudentId, secondStudentId, seatsByStudentId) {
+  const firstSeat = seatsByStudentId.get(firstStudentId);
+  const secondSeat = seatsByStudentId.get(secondStudentId);
+
+  return firstSeat != null && secondSeat != null
+    && (firstSeat.tableId ?? firstSeat.id) === (secondSeat.tableId ?? secondSeat.id);
+}
+
+function scoreAssignment(seatsByStudentId, wishPairs, vetoPairs) {
+  const vetoViolations = vetoPairs.reduce((count, [firstId, secondId]) => (
+    count + Number(areNeighbors(firstId, secondId, seatsByStudentId))
+  ), 0);
+  const unfulfilledWishes = wishPairs.reduce((count, [firstId, secondId]) => (
+    count + Number(!areNeighbors(firstId, secondId, seatsByStudentId))
+  ), 0);
+
+  return { vetoViolations, unfulfilledWishes };
+}
+
+function isBetterScore(candidate, best) {
+  return candidate.vetoViolations < best.vetoViolations
+    || (candidate.vetoViolations === best.vetoViolations
+      && candidate.unfulfilledWishes < best.unfulfilledWishes);
+}
+
+// Tobias' Zufallssuche bewertet zuerst Verstöße gegen Vetos und dann offene Wünsche.
+function findRandomAssignment(students, seats, fixedSeatsByStudent, wishPairs, vetoPairs) {
+  const attempts = wishPairs.length || vetoPairs.length ? SEARCH_ATTEMPTS : 1;
+  let bestAssignment;
+  let bestScore;
+
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const shuffledSeats = shuffle(seats);
+    const seatsByStudentId = new Map([
+      ...fixedSeatsByStudent,
+      ...students.map((student, index) => [student.id, shuffledSeats[index]])
+    ]);
+    const score = scoreAssignment(seatsByStudentId, wishPairs, vetoPairs);
+
+    if (!bestScore || isBetterScore(score, bestScore)) {
+      bestAssignment = Object.fromEntries(
+        Array.from(seatsByStudentId, ([studentId, seat]) => [seat.id, studentId])
+      );
+      bestScore = score;
+      if (score.vetoViolations === 0 && score.unfulfilledWishes === 0) break;
+    }
   }
-  function areNeighbors([firstId, secondId]) {
-    return tablesByStudent.has(firstId) && tablesByStudent.has(secondId)
-      && tablesByStudent.get(firstId) === tablesByStudent.get(secondId);
+
+  return { bestAssignment, bestScore };
+}
+
+export function getSeatingConflicts(assignments, seats, wishPairs, vetoPairs) {
+  const seatsByStudentId = new Map();
+  for (const seat of seats) {
+    if (Object.hasOwn(assignments, seat.id)) seatsByStudentId.set(assignments[seat.id], seat);
+  }
+  function areSeatedTogether([firstId, secondId]) {
+    return areNeighbors(firstId, secondId, seatsByStudentId);
   }
   return {
-    vetoes: vetoPairs.filter(areNeighbors),
-    wishes: wishPairs.filter(pair => pair.every(id => tablesByStudent.has(id)) && !areNeighbors(pair))
+    vetoes: vetoPairs.filter(areSeatedTogether),
+    wishes: wishPairs.filter(pair => pair.every(id => seatsByStudentId.has(id)) && !areSeatedTogether(pair))
   };
 }
 
-function findTables(students, availableSeats, tablesByStudent, wishPairs, vetoPairs) {
+function findTables(students, availableSeats, tablesByStudent, wishPairs, vetoPairs, maxBrokenWishes) {
   // Sitzplätze am selben Tisch sind für Paarregeln gleichwertig.
   const seatsByTable = new Map();
   for (const seat of availableSeats) {
@@ -66,7 +119,7 @@ function findTables(students, availableSeats, tablesByStudent, wishPairs, vetoPa
 
   let attempts = 0;
   let bestTables;
-  let bestBrokenWishes = Infinity;
+  let bestBrokenWishes = maxBrokenWishes;
   const fixedWishes = wishPairs.filter(([a, b]) => tablesByStudent.has(a) && tablesByStudent.has(b));
   const brokenFixedWishes = fixedWishes.filter(([a, b]) => tablesByStudent.get(a) !== tablesByStudent.get(b)).length;
 
@@ -109,7 +162,7 @@ function findTables(students, availableSeats, tablesByStudent, wishPairs, vetoPa
   }
 
   search(0, brokenFixedWishes);
-  if (!bestTables) {
+  if (!bestTables && maxBrokenWishes === Infinity) {
     if (attempts >= SEARCH_LIMIT) throw new Error("Die Suche hat ihr Limit erreicht. Bitte erneut versuchen oder Regeln anpassen.");
     throw new Error("Mit den fixierten Plätzen und Vetopaaren gibt es keine gültige Verteilung.");
   }
@@ -119,34 +172,45 @@ function findTables(students, availableSeats, tablesByStudent, wishPairs, vetoPa
 export function generateSeating(students, seats, { wishPairs = [], vetoPairs = [], fixedAssignments = {} } = {}) {
   if (seats.length < students.length) throw new Error("Es gibt nicht genug Sitze für alle Schüler.");
 
-  const assignments = { ...fixedAssignments };
   const seatById = new Map(seats.map(seat => [seat.id, seat]));
   const studentIds = new Set(students.map(student => student.id));
-  const tablesByStudent = new Map();
+  const fixedSeatsByStudent = new Map();
   for (const [seatId, studentId] of Object.entries(fixedAssignments)) {
     const seat = seatById.get(seatId);
-    if (!seat || !studentIds.has(studentId) || tablesByStudent.has(studentId)) {
+    if (!seat || !studentIds.has(studentId) || fixedSeatsByStudent.has(studentId)) {
       throw new Error("Die fixierten Plätze enthalten eine ungültige Zuordnung.");
     }
-    tablesByStudent.set(studentId, seat.tableId ?? seat.id);
+    fixedSeatsByStudent.set(studentId, seat);
   }
-  if (vetoPairs.some(([a, b]) => tablesByStudent.has(a) && tablesByStudent.get(a) === tablesByStudent.get(b))) {
+  if (vetoPairs.some(([a, b]) => areNeighbors(a, b, fixedSeatsByStudent))) {
     throw new Error("Ein Vetopaar sitzt fixiert am selben Tisch. Bitte einen der Plätze freigeben.");
   }
 
-  const availableSeats = shuffle(seats.filter(seat => !Object.hasOwn(assignments, seat.id)));
-  let freeSeats = availableSeats;
-  if (wishPairs.length || vetoPairs.length) {
-    const { bestTables, seatsByTable } = findTables(students, availableSeats, tablesByStudent, wishPairs, vetoPairs);
-    for (const [studentId, tableId] of bestTables) {
-      if (tablesByStudent.has(studentId)) continue;
-      const seat = seatsByTable.get(tableId).pop();
-      assignments[seat.id] = studentId;
-      tablesByStudent.set(studentId, tableId);
-    }
-    freeSeats = shuffle([...seatsByTable.values()].flat());
-  }
+  const availableSeats = seats.filter(seat => !Object.hasOwn(fixedAssignments, seat.id));
+  const unassignedStudents = students.filter(student => !fixedSeatsByStudent.has(student.id));
+  const { bestAssignment, bestScore } = findRandomAssignment(
+    unassignedStudents, availableSeats, fixedSeatsByStudent, wishPairs, vetoPairs
+  );
+  if (bestScore.vetoViolations === 0 && bestScore.unfulfilledWishes === 0) return bestAssignment;
 
+  // Die Tischsuche sucht eine gültige Verteilung oder verbessert den besten gültigen Versuch.
+  const tablesByStudent = new Map(
+    Array.from(fixedSeatsByStudent, ([studentId, seat]) => [studentId, seat.tableId ?? seat.id])
+  );
+  const maxBrokenWishes = bestScore.vetoViolations === 0 ? bestScore.unfulfilledWishes : Infinity;
+  const { bestTables, seatsByTable } = findTables(
+    students, shuffle(availableSeats), tablesByStudent, wishPairs, vetoPairs, maxBrokenWishes
+  );
+  if (!bestTables) return bestAssignment;
+
+  const assignments = { ...fixedAssignments };
+  for (const [studentId, tableId] of bestTables) {
+    if (tablesByStudent.has(studentId)) continue;
+    const seat = seatsByTable.get(tableId).pop();
+    assignments[seat.id] = studentId;
+    tablesByStudent.set(studentId, tableId);
+  }
+  const freeSeats = shuffle([...seatsByTable.values()].flat());
   let index = 0;
   for (const student of shuffle(students)) {
     if (!tablesByStudent.has(student.id)) assignments[freeSeats[index++].id] = student.id;

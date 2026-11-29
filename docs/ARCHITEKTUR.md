@@ -39,11 +39,12 @@ als Nachbarn.
 - `editor.js` zeichnet das SVG und verarbeitet Zeiger- und Tastaturereignisse.
   Hannos Ziehlogik speichert den Abstand zwischen Zeiger und Tischposition.
   Beim Ziehen ändert sich zuerst nur die Anzeige. Loslassen übernimmt die Position.
-- `seating.js` setzt, tauscht und verteilt Schüler. Die Suche lässt Plätze,
-  die fixiert sind, unverändert und schließt Vetoverstöße aus. Sie sucht unter
-  den gültigen Verteilungen eine mit möglichst wenigen offenen Wünschen.
-  Bei Platzmangel, unlösbaren Vetos oder Erreichen des Suchlimits ohne Ergebnis
-  meldet sie einen Fehler. Der bisherige Plan bleibt erhalten.
+- `seating.js` setzt, tauscht und verteilt Schüler. Tobias' Zufallssuche bewertet
+  bei Paarregeln bis zu 1000 Verteilungen, zuerst nach Vetoverstößen, dann nach
+  offenen Wünschen. Falls nötig, sucht die Tischsuche nach einer gültigen oder
+  besseren Verteilung. Fixierte Plätze bleiben erhalten. Bei Platzmangel,
+  unlösbaren Vetos oder Erreichen des Suchlimits ohne gültiges Ergebnis
+  meldet die App einen Fehler und behält den bisherigen Plan.
 - `storage.js` validiert beim Laden die Daten und verwendet `localStorage`
   für den Sitzplan und die Sammlung. Raum- und Klassenexporte sind JSON-Dateien.
   Ein Klassenexport enthält auch die Wunsch- und Vetopaare. Beim Laden oder

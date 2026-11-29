@@ -8,7 +8,9 @@ const TABLE_GAP = 14;
 const BOARD_SPACE = 68;
 
 export function getSeats(room) {
-  return room.tables.flatMap(table => table.seats.map(seat => ({ ...seat, tableId: table.id })));
+  return room.tables.flatMap(table => (
+    table.seats.map(seat => ({ ...seat, tableId: table.id }))
+  ));
 }
 
 export function checkRoomSize(width, height) {
