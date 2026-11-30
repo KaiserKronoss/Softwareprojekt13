@@ -216,20 +216,25 @@ Ein Commit allein ist zunächst nur auf deinem Rechner. Prüfe mit `git status`,
 
 ## 9. Projektinformationen 
 
-**Projektziel:** Noch nicht bekannt, wird nach Gespräch mit Carsten eingetragen
-**Technologien:** Python, SQL?
-
-**Projekt lokal starten:**
+Der Sitzplan-Generator ist eine Browser-App aus HTML, CSS und JavaScript.
+Zum lokalen Start im Projektordner einen Webserver öffnen:
 
 ```bash
-# noch nicht vorhanden
+python3 -m http.server 8000
 ```
 
-**Tests ausführen:**
+Anschließend im Browser `http://localhost:8000` aufrufen.
 
-```bash
-# noch nicht vorhanden
-```
+- In der Klassenliste Namen hinzufügen oder eine `.xlsx`-Datei importieren.
+- Unter **Raum und Vorlagen** Raummaße und eine Tischanordnung wählen.
+  Tische lassen sich einzeln hinzufügen, ziehen und drehen.
+- Unter **Wunsch- und Vetopaare** Regeln anlegen. Über einen Stuhl oder das
+  Sitzplatzmenü kannst du Personen platzieren, tauschen und fixieren.
+- **Zufällig verteilen** füllt die übrigen Plätze. **Drucken / PDF** öffnet den
+  Browserdialog mit der Option, den Plan als PDF zu speichern.
+- Unter **Speichern und Dateien** kannst du Räume und Klassenlisten im Browser
+  ablegen oder als JSON-Dateien austauschen. Der aktuelle Sitzplan wird bei
+  Änderungen automatisch gespeichert.
 
 **Aufgaben und Absprachen:** GitHub Issues, Edumaps, IServ
 

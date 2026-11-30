@@ -74,7 +74,9 @@ button.secondary:hover {
 
 .app-layout {
     display: grid;
-    grid-template-columns: minmax(240px, 290px) minmax(0, 1fr);
+    grid-template-columns: minmax(280px, 320px) minmax(0, 1fr);
+    grid-template-areas: "sidebar workspace";
+    align-items: start;
     gap: 16px;
     padding: 18px 24px;
 }
@@ -127,14 +129,215 @@ input {
 }
 
 .status {
-    min-height: 24px;
-    margin: 12px 0;
+    margin: 5px 0;
     color: #2c5273;
     font-weight: bold;
 }
 
 .status.error {
     color: #a32c2c;
+}
+
+/* Eingaben und Werkzeuggruppen benutzen dieselben Abstände wie die Seitenleiste. */
+[hidden],
+.print-only {
+    display: none !important;
+}
+
+.sidebar {
+    grid-area: sidebar;
+    min-width: 0;
+}
+
+.workspace {
+    grid-area: workspace;
+    min-width: 0;
+}
+
+.hint {
+    color: #465b70;
+    font-size: 0.9rem;
+}
+
+.error {
+    color: #a32c2c;
+}
+
+label {
+    display: block;
+    line-height: 1.4;
+}
+
+label > input,
+label > select,
+label + .inline-form {
+    margin-top: 4px;
+}
+
+select {
+    font: inherit;
+    color: inherit;
+    background: white;
+    width: 100%;
+    min-width: 0;
+    padding: 9px;
+    border: 1px solid #aebed0;
+    border-radius: 6px;
+}
+
+select:focus-visible,
+summary:focus-visible {
+    outline: 3px solid #71aede;
+    outline-offset: 2px;
+}
+
+button:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+button:disabled:hover {
+    background: #20659a;
+}
+
+button.secondary:disabled:hover {
+    background: #e6edf4;
+}
+
+.form-grid,
+.workspace-tools {
+    display: grid;
+    gap: 10px;
+}
+
+.actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.form-grid,
+.workspace-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+}
+
+.workspace-tools {
+    margin-top: 14px;
+    align-items: start;
+}
+
+.room-form {
+    margin-bottom: 12px;
+}
+
+.span-all {
+    grid-column: 1 / -1;
+}
+
+fieldset,
+details {
+    min-width: 0;
+    margin: 0;
+    padding: 10px 12px 12px;
+    border: 1px solid #dce4ed;
+    border-radius: 8px;
+}
+
+fieldset > .actions {
+    margin: 8px 0 10px;
+}
+
+legend,
+summary {
+    font-weight: bold;
+}
+
+summary {
+    cursor: pointer;
+}
+
+details[open] > summary {
+    margin-bottom: 11px;
+}
+
+.sidebar details {
+    margin-top: 14px;
+}
+
+.sidebar fieldset + fieldset {
+    margin-top: 10px;
+}
+
+input[type="checkbox"] {
+    width: auto;
+    margin: 0;
+}
+
+.check-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.inline-form button {
+    flex: 0 0 auto;
+}
+
+#pair-warning {
+    font-weight: bold;
+}
+
+.student-list {
+    max-height: 320px;
+    overflow: auto;
+}
+
+.student-list:empty,
+.pair-list:empty {
+    display: none;
+}
+
+.pair-list {
+    list-style: none;
+    padding: 0;
+    margin: 10px 0 0;
+}
+
+.student-list li,
+.pair-list li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    overflow-wrap: anywhere;
+    padding: 4px 6px 4px 10px;
+}
+
+.pair-list li {
+    padding-left: 0;
+}
+
+.unseated {
+    color: #526778;
+}
+
+.remove-button {
+    padding: 2px 10px;
+    background: transparent;
+    color: #344e65;
+    font-size: 1.2rem;
+}
+
+.remove-button:hover {
+    background: #dce7f1;
+}
+
+@media (max-width: 980px) {
+    .workspace-tools {
+        grid-template-columns: 1fr;
+    }
 }
 
 @media (max-width: 820px) {
@@ -144,7 +347,19 @@ input {
     }
 
     .app-layout {
+        grid-template-areas: "workspace" "sidebar";
         grid-template-columns: 1fr;
         padding: 12px;
+    }
+}
+
+@media (max-width: 390px) {
+    .sidebar,
+    .workspace {
+        padding: 12px;
+    }
+
+    .form-grid {
+        grid-template-columns: 1fr;
     }
 }

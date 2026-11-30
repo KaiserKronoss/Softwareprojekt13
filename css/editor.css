@@ -2,8 +2,11 @@
     display: block;
     width: 100%;
     height: auto;
-    min-height: 280px;
-    background: #fff;
+    max-height: 560px;
+    border-radius: 6px;
+    background: #f3f6fa;
+    user-select: none;
+    touch-action: pinch-zoom;
 }
 
 .room-border {
@@ -19,7 +22,7 @@
 .board-label {
     fill: white;
     text-anchor: middle;
-    font-size: 20px;
+    dominant-baseline: middle;
     font-weight: bold;
 }
 
@@ -39,6 +42,55 @@
     fill: #20374e;
     text-anchor: middle;
     dominant-baseline: middle;
-    font-size: 12px;
+    font-size: 10px;
     font-weight: bold;
+    pointer-events: none;
+}
+
+.chair-number {
+    font-size: 9px;
+    font-weight: normal;
+}
+
+/* Position und Drehung kommen aus dem SVG, Auswahlanzeigen aus diesen Klassen. */
+.table-top {
+    cursor: grab;
+}
+
+.dragging .table-top {
+    cursor: grabbing;
+}
+
+.table-label {
+    fill: #20374e;
+    text-anchor: middle;
+    dominant-baseline: middle;
+    font-size: 16px;
+    font-weight: bold;
+    pointer-events: none;
+}
+
+.table.selected .table-top {
+    stroke: #20659a;
+    stroke-width: 4;
+}
+
+.seat {
+    cursor: pointer;
+}
+
+.seat.fixed .chair {
+    fill: #c9e4d8;
+    stroke: #2c5a59;
+    stroke-width: 3;
+}
+
+.seat.selected .chair,
+.seat:focus-visible .chair {
+    stroke: #172433;
+    stroke-width: 4;
+}
+
+.seat:focus-visible {
+    outline: none;
 }
