@@ -241,6 +241,7 @@ connectRoomEditor(element("room-svg"), {
     render();
   },
   selectSeat,
+  rotateSelectedTable,
   moveTable(id, position) {
     perform(() => {
       Object.assign(state.room.tables.find(table => table.id === id), position);
@@ -320,20 +321,22 @@ onSubmit("table-form", () => perform(() => {
   return index === -1 ? "Tisch hinzugefügt." : "Tisch geändert.";
 }));
 
-// Adams Tastenkürzel für den ausgewählten Tisch.
+function rotateSelectedTable(degrees) {
+  perform(() => {
+    const index = state.room.tables.findIndex(table => table.id === selection.tableId);
+    const table = state.room.tables[index];
+    state.room.tables[index] = rotateTableAndFit(state.room, table, degrees);
+    syncTableForm();
+    return "Tisch gedreht.";
+  });
+}
+
 document.addEventListener("keydown", event => {
   if (event.key.toLowerCase() !== "r" || !selection.tableId || event.repeat) return;
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
   event.preventDefault();
-  perform(() => {
-    const index = state.room.tables.findIndex(table => table.id === selection.tableId);
-    const table = state.room.tables[index];
-    const degrees = event.shiftKey ? -90 : 90;
-    state.room.tables[index] = rotateTableAndFit(state.room, table, degrees);
-    syncTableForm();
-    return "Tisch gedreht.";
-  });
+  rotateSelectedTable(event.shiftKey ? -90 : 90);
 });
 
 element("remove-table").addEventListener("click", () => perform(() => {
