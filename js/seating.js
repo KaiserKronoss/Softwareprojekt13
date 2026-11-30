@@ -218,19 +218,20 @@ export function generateSeating(students, seats, { wishPairs = [], vetoPairs = [
   return assignments;
 }
 
-// Beim Platzieren eines bereits sitzenden Schülers wechseln beide die Plätze.
 export function placeStudent(state, seatId, studentId) {
   const previousSeat = Object.keys(state.assignments).find(id => state.assignments[id] === studentId);
   if (previousSeat && previousSeat !== seatId) {
     const occupant = state.assignments[seatId];
-    clearSeat(state, previousSeat);
     if (occupant) {
       state.assignments[previousSeat] = occupant;
-      setSeatFixed(state, previousSeat, true);
+      state.assignments[seatId] = studentId;
+      return true;
     }
+    clearSeat(state, previousSeat);
   }
   state.assignments[seatId] = studentId;
   setSeatFixed(state, seatId, true);
+  return false;
 }
 
 export function setSeatFixed(state, seatId, fixed) {

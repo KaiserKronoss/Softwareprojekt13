@@ -1,6 +1,7 @@
 // Maße und Positionen sind in Zentimetern angegeben.
 export const DEFAULT_TABLE = { width: 125, height: 65, seatCount: 2, rotation: 0 };
 export const CHAIR_RADIUS = 23;
+export const MIN_WIDTH_PER_SEAT = 2 * CHAIR_RADIUS;
 export const DIRECTIONS = { 0: "Zur Tafel", 90: "Nach rechts", 180: "Von der Tafel weg", 270: "Nach links" };
 
 const WALL_GAP = 6;
@@ -23,7 +24,7 @@ export function checkTableSize({ width, height, seatCount, rotation }) {
   if (![1, 2].includes(seatCount) || !Object.hasOwn(DIRECTIONS, rotation)) {
     throw new Error("Bitte eine gültige Platzzahl und Tischrichtung wählen.");
   }
-  const minWidth = seatCount * 46;
+  const minWidth = seatCount * MIN_WIDTH_PER_SEAT;
   if (!Number.isFinite(width) || width < minWidth || !Number.isFinite(height) || height < 30) {
     throw new Error(`Der Tisch braucht mindestens ${minWidth} cm Breite und 30 cm Tiefe.`);
   }
@@ -114,8 +115,9 @@ function findFreePosition(room, table) {
     BOARD_SPACE - bounds.top, ...occupied.map(box => box.bottom + TABLE_GAP - bounds.top),
     minY
   ];
-  for (const y of ys) {
-    for (const x of xs) {
+  const uniqueXs = new Set(xs);
+  for (const y of new Set(ys)) {
+    for (const x of uniqueXs) {
       if (x < minX || x > maxX || y < minY || y > maxY) continue;
       const overlaps = occupied.some(box => x + bounds.left < box.right && x + bounds.right > box.left
         && y + bounds.top < box.bottom && y + bounds.bottom > box.top);
@@ -149,6 +151,20 @@ export function newTable(state, tableData = DEFAULT_TABLE) {
 
 export function addTable(room, tableData) {
   return newTable({ room }, tableData);
+}
+
+export function addTables(room, tableData, count) {
+  if (!Number.isSafeInteger(count) || count < 1) throw new Error("Bitte eine gültige Anzahl Tische eingeben.");
+  checkTableSize(tableData);
+  const tableArea = tableData.width * (tableData.height + 2 * CHAIR_RADIUS + 3);
+  const roomArea = (room.widthCm - 2 * WALL_GAP) * (room.heightCm - 2 * WALL_GAP);
+  if (count * tableArea > roomArea) throw new Error("Für die gewünschte Anzahl Tische ist der Raum zu klein.");
+
+  const draft = { ...room, tables: [...room.tables] };
+  for (let index = 0; index < count; index++) {
+    addTable(draft, tableData);
+  }
+  return draft;
 }
 
 // Adams Funktion zum Rotieren der Tische inkl. der Stühle (0-360°)
@@ -187,19 +203,24 @@ export function updateTable(room, table, tableData) {
   return rotateTableAndFit(room, updated, rotation - table.rotation);
 }
 
-export function createLayout(room, layout, studentCount) {
+export function createLayout(room, layout) {
   const newRoom = { ...room, tables: [] };
   if (layout === "empty") return newRoom;
 
   // Bei Gruppen stehen zwei Doppeltische einander gegenüber, mit den Stühlen außen.
   const group = layout === "groups";
   const { width, height } = DEFAULT_TABLE;
+  const tableCount = 15;
+  const blocks = group ? Math.ceil(tableCount / 2) : tableCount;
   const seatDepth = 2 * CHAIR_RADIUS + 3;
   const blockHeight = group ? 2 * (height + seatDepth) + 8 : height + seatDepth;
   const columns = Math.floor((room.widthCm - 2 * WALL_GAP + TABLE_GAP) / (width + TABLE_GAP));
-  const rows = Math.floor((room.heightCm - BOARD_SPACE - WALL_GAP + TABLE_GAP) / (blockHeight + TABLE_GAP));
-  const blocks = Math.min(columns * rows, Math.max(2, Math.ceil(studentCount / (group ? 4 : 2))));
-  if (blocks < 1) throw new Error("Der Raum ist für diese Vorlage zu klein.");
+  const rows = Math.ceil(blocks / columns);
+  const lastRowHeight = group && (blocks - 1) % columns === 0 ? height + seatDepth : blockHeight;
+  const neededDepth = BOARD_SPACE + (rows - 1) * (blockHeight + TABLE_GAP) + lastRowHeight + WALL_GAP;
+  if (columns < 1 || room.heightCm < neededDepth) {
+    throw new Error("Der Raum ist für diese Vorlage mit 30 Plätzen zu klein.");
+  }
 
   for (let index = 0; index < blocks; index++) {
     const column = index % columns;
@@ -208,7 +229,7 @@ export function createLayout(room, layout, studentCount) {
     const rowWidth = tablesInRow * (width + TABLE_GAP) - TABLE_GAP;
     const x = (room.widthCm - rowWidth) / 2 + column * (width + TABLE_GAP);
     const y = BOARD_SPACE + row * (blockHeight + TABLE_GAP);
-    if (group) {
+    if (group && index < blocks - 1) {
       addTable(newRoom, { ...DEFAULT_TABLE, x, y: y + seatDepth, rotation: 180 });
       addTable(newRoom, { ...DEFAULT_TABLE, x, y: y + seatDepth + height + 8 });
     } else {

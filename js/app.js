@@ -1,9 +1,10 @@
 // Einstiegspunkt: verbindet die Fachmodule mit Formularen und Raumansicht.
-import { state } from "../data/example-project.js";
+import { state } from "../data/empty-project.js";
 import { renderStudents, addStudent, removeStudent } from "./students.js";
 import { parseXlsx } from "./excel-import.js";
 import {
-  createLayout, DEFAULT_TABLE, DIRECTIONS, getSeats, newTable, resizeRoom, rotateTableAndFit, updateTable
+  addTables, createLayout, DEFAULT_TABLE, DIRECTIONS, getSeats, MIN_WIDTH_PER_SEAT,
+  resizeRoom, rotateTableAndFit, updateTable
 } from "./rooms.js";
 import { connectRoomEditor, renderRoom } from "./editor.js";
 import { clearSeat, generateSeating, getSeatingConflicts, placeStudent, setSeatFixed } from "./seating.js";
@@ -13,10 +14,12 @@ const element = id => document.getElementById(id);
 const library = { rooms: [], classes: [] };
 const selection = { seatId: "", tableId: "", studentId: "" };
 const pairLabels = { wishPairs: "Wunschpaar", vetoPairs: "Vetopaar" };
+const tableForm = element("table-form");
+let savedTableFields;
 
-function showStatus(message, isError = false) {
-  element("status").textContent = message;
-  element("status").classList.toggle("error", isError);
+function showStatus(message, isError = false, feedback = element("status")) {
+  feedback.textContent = message;
+  feedback.classList.toggle("error", isError);
 }
 
 function setOptions(id, options, prompt, value = element(id).value) {
@@ -83,6 +86,8 @@ function render() {
     `${state.className} · ${state.room.name} · ${state.students.length} in der Liste · ${assigned} von ${seats.length} Plätzen belegt`;
 
   renderStudents(element("student-list"), state.students, state.assignments);
+  element("clear-class").disabled = state.students.length === 0;
+  element("clear-room").disabled = state.room.tables.length === 0;
   renderRoom(element("room-svg"), state.room, state.students, state.assignments, { ...selection, fixedSeats: state.fixedSeats });
   renderPrintRoster();
 
@@ -112,7 +117,7 @@ function updateLoadButtons() {
   element("load-class").disabled = !element("saved-class").value;
 }
 
-function perform(action) {
+function perform(action, feedback) {
   try {
     const message = action();
     render();
@@ -121,9 +126,9 @@ function perform(action) {
     } catch {
       throw new Error(`${message} Der Browser konnte die Änderungen nicht dauerhaft speichern.`);
     }
-    showStatus(message);
+    showStatus(message, false, feedback);
   } catch (error) {
-    showStatus(error.message, true);
+    showStatus(error.message, true, feedback);
   }
 }
 
@@ -133,11 +138,21 @@ function syncRoomForm() {
   element("room-height").value = state.room.heightCm;
 }
 
+function roomFormHasChanges() {
+  return element("room-name").value !== state.room.name
+    || element("room-width").valueAsNumber !== state.room.widthCm
+    || element("room-height").valueAsNumber !== state.room.heightCm;
+}
+
 function syncTableForm() {
   const table = state.room.tables.find(item => item.id === selection.tableId);
+  element("table-quantity").value = 1;
+  element("table-quantity").disabled = Boolean(table);
+  element("table-quantity-label").hidden = Boolean(table);
   element("table-width").value = table?.width ?? DEFAULT_TABLE.width;
   element("table-height").value = table?.height ?? DEFAULT_TABLE.height;
   element("table-seats").value = table?.seats.length ?? DEFAULT_TABLE.seatCount;
+  syncTableWidthLimit();
   element("table-direction").value = table?.rotation ?? DEFAULT_TABLE.rotation;
   element("table-x").value = table?.x ?? "";
   element("table-y").value = table?.y ?? "";
@@ -146,6 +161,28 @@ function syncTableForm() {
   element("table-y").disabled = !table;
   element("remove-table").hidden = !table;
   element("save-table").textContent = table ? "Tisch ändern" : "Tisch hinzufügen";
+  savedTableFields = tableFieldValues();
+  showStatus("", false, element("table-feedback"));
+}
+
+function syncTableWidthLimit() {
+  const width = element("table-width");
+  width.min = Number(element("table-seats").value) * MIN_WIDTH_PER_SEAT;
+  width.setCustomValidity(width.validity.rangeUnderflow
+    ? `Für die gewählte Platzzahl sind mindestens ${width.min} cm Breite nötig.`
+    : "");
+}
+
+function tableFieldValues() {
+  return Array.from(tableForm.elements)
+    .filter(field => field.id !== "table-select" && !field.disabled && field.matches("input, select"))
+    .map(field => field.validity.badInput ? null : field.value)
+    .join("|");
+}
+
+function confirmDiscardTableDraft() {
+  return tableFieldValues() === savedTableFields
+    || window.confirm('Ungespeicherte Tischänderungen verwerfen? Mit „Tisch ändern“ bzw. „Tisch hinzufügen“ kannst du sie übernehmen.');
 }
 
 function readName(id) {
@@ -155,25 +192,49 @@ function readName(id) {
 }
 
 function onSubmit(id, action) {
-  element(id).addEventListener("submit", event => {
+  const form = element(id);
+  const feedback = form.querySelector(".form-feedback");
+  if (feedback) {
+    form.addEventListener("invalid", event => {
+      if (event.target === form.querySelector("input:invalid, select:invalid")) {
+        showStatus(event.target.validationMessage, true, feedback);
+      }
+    }, true);
+    form.addEventListener("focusout", event => {
+      if (event.target.validity && !event.target.validity.valid) {
+        showStatus(event.target.validationMessage, true, feedback);
+      }
+    });
+    form.addEventListener("input", () => showStatus("", false, feedback));
+  }
+  form.addEventListener("submit", event => {
     event.preventDefault();
-    action();
+    perform(action, feedback ?? undefined);
   });
 }
 
 // Schülerliste und Excel-Import
-onSubmit("class-form", () => perform(() => {
+onSubmit("class-form", () => {
   state.className = readName("class-name");
   element("class-name").value = state.className;
   return "Klassenname geändert.";
-}));
+});
 
-onSubmit("add-student-form", () => perform(() => {
+onSubmit("add-student-form", () => {
   addStudent(state, readName("student-name"));
   element("student-name").value = "";
   element("student-name").focus();
   return "Name hinzugefügt.";
-}));
+});
+
+element("clear-class").addEventListener("click", () => {
+  if (!window.confirm("Alle Schüler, Paarregeln und Sitzzuordnungen dieser Klasse löschen?")) return;
+  perform(() => {
+    Object.assign(state, { students: [], wishPairs: [], vetoPairs: [] });
+    resetAssignments();
+    return "Klassenliste geleert.";
+  }, element("class-feedback"));
+});
 
 element("student-list").addEventListener("click", event => {
   const id = event.target.dataset.studentId;
@@ -185,17 +246,17 @@ element("student-list").addEventListener("click", event => {
   });
 });
 
-function onFile(id, action) {
+function onFile(id, action, feedback) {
   const input = element(id);
   input.addEventListener("change", async () => {
     const file = input.files[0];
     if (!file) return;
     input.disabled = true;
-    showStatus("Datei wird gelesen …");
+    showStatus("Datei wird gelesen …", false, feedback);
     try {
       await action(file);
     } catch (error) {
-      showStatus(error.message, true);
+      showStatus(error.message, true, feedback);
     } finally {
       input.disabled = false;
       input.value = "";
@@ -220,29 +281,36 @@ onFile("excelFile", async file => {
 
 // Raum bearbeiten und Vorlagen anwenden
 function selectTable(id) {
-  if (selection.tableId !== id) {
-    selection.tableId = id;
-    syncTableForm();
-  }
+  if (selection.tableId === id) return true;
+  if (!confirmDiscardTableDraft()) return false;
+  selection.tableId = id;
+  syncTableForm();
+  return true;
 }
 
 function selectSeat(id) {
+  const seat = getSeats(state.room).find(item => item.id === id);
+  if (seat && !selectTable(seat.tableId)) {
+    element("seat-select").value = selection.seatId;
+    return;
+  }
   selection.seatId = id;
   selection.studentId = state.assignments[id] ?? "";
-  const seat = getSeats(state.room).find(item => item.id === id);
-  if (seat) selectTable(seat.tableId);
   render();
 }
 
 connectRoomEditor(element("room-svg"), {
   getRoom: () => state.room,
   selectTable(id) {
-    selectTable(id);
-    render();
+    if (selectTable(id)) render();
   },
   selectSeat,
   rotateSelectedTable,
   moveTable(id, position) {
+    if (!confirmDiscardTableDraft()) {
+      render();
+      return;
+    }
     perform(() => {
       Object.assign(state.room.tables.find(table => table.id === id), position);
       selection.tableId = id;
@@ -253,17 +321,29 @@ connectRoomEditor(element("room-svg"), {
 });
 
 element("table-select").addEventListener("change", event => {
-  selectTable(event.target.value);
-  render();
+  if (selectTable(event.target.value)) render();
+  else event.target.value = selection.tableId;
 });
 
-onSubmit("room-form", () => perform(() => {
-  state.room = resizeRoom(state.room, readName("room-name"),
+element("add-tables").addEventListener("click", () => {
+  if (!selectTable("")) return;
+  element("table-tools").open = true;
+  render();
+  element("table-quantity").focus();
+});
+
+element("table-width").addEventListener("input", syncTableWidthLimit);
+element("table-seats").addEventListener("change", syncTableWidthLimit);
+
+onSubmit("room-form", () => {
+  const room = resizeRoom(state.room, readName("room-name"),
     element("room-width").valueAsNumber, element("room-height").valueAsNumber);
+  if (!confirmDiscardTableDraft()) return "Raumänderung abgebrochen.";
+  state.room = room;
   syncRoomForm();
   syncTableForm();
   return "Raum geändert.";
-}));
+});
 
 function resetAssignments() {
   state.assignments = {};
@@ -272,22 +352,34 @@ function resetAssignments() {
   selection.studentId = "";
 }
 
-function replaceRoom(room) {
+function replaceRoom(room, { keepRoomFields = false } = {}) {
+  if (!keepRoomFields && roomFormHasChanges() && !window.confirm("Ungespeicherte Raumänderungen verwerfen?")) return false;
+  if (!confirmDiscardTableDraft()) return false;
   state.room = room;
   resetAssignments();
   selection.tableId = "";
-  syncRoomForm();
+  if (!keepRoomFields) syncRoomForm();
   syncTableForm();
+  return true;
 }
 
-onSubmit("layout-form", () => perform(() => {
-  const room = createLayout(state.room, element("layout-select").value, state.students.length);
+onSubmit("layout-form", () => {
+  if (roomFormHasChanges()) throw new Error('Bitte zuerst die Eingaben mit „Raum ändern“ übernehmen.');
+  const room = createLayout(state.room, element("layout-select").value);
   if (state.room.tables.length && !window.confirm("Die Vorlage ersetzt alle aktuellen Tische und Sitzzuordnungen. Anwenden?")) {
     return "Vorlage abgebrochen.";
   }
-  replaceRoom(room);
+  if (!replaceRoom(room, { keepRoomFields: true })) return "Vorlage abgebrochen.";
   return `Vorlage angewendet. ${getSeats(room).length} Plätze vorhanden.`;
-}));
+});
+
+element("clear-room").addEventListener("click", () => {
+  if (!window.confirm("Alle Tische und Sitzzuordnungen aus dem Raum entfernen?")) return;
+  perform(() => {
+    const room = createLayout(state.room, "empty");
+    return replaceRoom(room, { keepRoomFields: true }) ? "Raum geleert." : "Leeren abgebrochen.";
+  }, element("layout-feedback"));
+});
 
 function removeSeats(seats) {
   for (const seat of seats) {
@@ -299,7 +391,7 @@ function removeSeats(seats) {
   }
 }
 
-onSubmit("table-form", () => perform(() => {
+onSubmit("table-form", () => {
   const index = state.room.tables.findIndex(table => table.id === selection.tableId);
   const tableData = {
     width: element("table-width").valueAsNumber,
@@ -307,21 +399,29 @@ onSubmit("table-form", () => perform(() => {
     seatCount: Number(element("table-seats").value),
     rotation: Number(element("table-direction").value)
   };
+  let message = "Tisch geändert.";
   if (index === -1) {
-    selection.tableId = newTable(state, tableData).id;
+    const count = element("table-quantity").valueAsNumber;
+    state.room = addTables(state.room, tableData, count);
+    selection.tableId = state.room.tables.at(-1).id;
+    message = count === 1 ? "Tisch hinzugefügt." : `${count} Tische hinzugefügt.`;
   } else {
     const table = state.room.tables[index];
-    const updated = updateTable(state.room, table, {
-      ...tableData, x: element("table-x").valueAsNumber, y: element("table-y").valueAsNumber
-    });
+    const x = element("table-x").valueAsNumber;
+    const y = element("table-y").valueAsNumber;
+    const updated = updateTable(state.room, table, { ...tableData, x, y });
+    if (updated.x !== x || updated.y !== y) {
+      message = "Tisch geändert. Die Position wurde an die Raumgrenzen angepasst.";
+    }
     removeSeats(table.seats.slice(updated.seats.length));
     state.room.tables[index] = updated;
   }
   syncTableForm();
-  return index === -1 ? "Tisch hinzugefügt." : "Tisch geändert.";
-}));
+  return message;
+});
 
 function rotateSelectedTable(degrees) {
+  if (!confirmDiscardTableDraft()) return;
   perform(() => {
     const index = state.room.tables.findIndex(table => table.id === selection.tableId);
     const table = state.room.tables[index];
@@ -334,19 +434,22 @@ function rotateSelectedTable(degrees) {
 document.addEventListener("keydown", event => {
   if (event.key.toLowerCase() !== "r" || !selection.tableId || event.repeat) return;
   if (event.ctrlKey || event.metaKey || event.altKey) return;
-  if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+  if (event.target.closest?.("input, textarea, select, [contenteditable], dialog")) return;
   event.preventDefault();
   rotateSelectedTable(event.shiftKey ? -90 : 90);
 });
 
-element("remove-table").addEventListener("click", () => perform(() => {
-  const id = selection.tableId;
-  removeSeats(state.room.tables.find(table => table.id === id).seats);
-  state.room.tables = state.room.tables.filter(table => table.id !== id);
-  selection.tableId = "";
-  syncTableForm();
-  return "Tisch entfernt.";
-}));
+element("remove-table").addEventListener("click", () => {
+  if (!confirmDiscardTableDraft()) return;
+  perform(() => {
+    const id = selection.tableId;
+    removeSeats(state.room.tables.find(table => table.id === id).seats);
+    state.room.tables = state.room.tables.filter(table => table.id !== id);
+    selection.tableId = "";
+    syncTableForm();
+    return "Tisch entfernt.";
+  }, element("table-feedback"));
+});
 
 // Schüler setzen, Plätze fixieren und zufällig verteilen
 element("seat-select").addEventListener("change", event => selectSeat(event.target.value));
@@ -355,11 +458,11 @@ element("seat-student").addEventListener("change", event => {
   element("place-btn").disabled = !selection.seatId || !selection.studentId;
 });
 
-onSubmit("seat-form", () => perform(() => {
+onSubmit("seat-form", () => {
   if (!selection.seatId || !selection.studentId) throw new Error("Bitte einen Platz und einen Namen auswählen.");
-  placeStudent(state, selection.seatId, selection.studentId);
-  return "Platzierung gespeichert und fixiert.";
-}));
+  const swapped = placeStudent(state, selection.seatId, selection.studentId);
+  return swapped ? "Plätze getauscht." : "Platzierung gespeichert und fixiert.";
+});
 
 element("clear-seat").addEventListener("click", () => perform(() => {
   clearSeat(state, selection.seatId);
@@ -383,7 +486,7 @@ element("shuffle-btn").addEventListener("click", () => perform(() => {
   return wishes.length ? `Neue Verteilung erstellt. Offene Wunschpaare: ${wishes.length}.` : "Neue Verteilung erstellt.";
 }));
 
-onSubmit("pair-form", () => perform(() => {
+onSubmit("pair-form", () => {
   const first = element("pair-first").value;
   const second = element("pair-second").value;
   if (!first || !second || first === second) throw new Error("Bitte zwei verschiedene Personen auswählen.");
@@ -393,7 +496,7 @@ onSubmit("pair-form", () => perform(() => {
   state[type].push([first, second]);
   element("pair-first").value = element("pair-second").value = "";
   return `${pairLabels[type]} hinzugefügt.`;
-}));
+});
 
 element("pair-list").addEventListener("click", event => {
   const { pairType, pairIndex } = event.target.dataset;
@@ -401,8 +504,12 @@ element("pair-list").addEventListener("click", event => {
   perform(() => {
     state[pairType].splice(Number(pairIndex), 1);
     return `${pairLabels[pairType]} entfernt.`;
-  });
+  }, element("pair-feedback"));
 });
+
+for (const button of document.querySelectorAll("[data-dialog]")) {
+  button.addEventListener("click", () => element(button.dataset.dialog).showModal());
+}
 
 // Gespeicherte Räume und Klassenlisten können unabhängig voneinander geladen werden.
 function replaceClass(data) {
@@ -413,6 +520,7 @@ function replaceClass(data) {
 
 function connectLibrary(type, entries, current, name, replace, label) {
   const select = element(`saved-${type}`);
+  const feedback = element("files-feedback");
   select.addEventListener("change", updateLoadButtons);
   element(`save-${type}`).addEventListener("click", () => {
     const data = structuredClone(current());
@@ -422,23 +530,23 @@ function connectLibrary(type, entries, current, name, replace, label) {
       if (index === -1) entries.push(data);
       else entries[index] = data;
       return `${label} gespeichert.`;
-    });
+    }, feedback);
     select.value = key;
     updateLoadButtons();
   });
   element(`load-${type}`).addEventListener("click", () => perform(() => {
     const data = entries.find(item => name(item) === select.value);
-    replace(structuredClone(data));
+    if (replace(structuredClone(data)) === false) return "Laden abgebrochen.";
     return `${label} geladen.`;
-  }));
+  }, feedback));
   element(`export-${type}`).addEventListener("click", () => exportData(current(), type));
   onFile(`import-${type}`, async file => {
     const data = await importData(file, type);
     perform(() => {
-      replace(data);
+      if (replace(data) === false) return "Import abgebrochen.";
       return `${label} importiert.`;
-    });
-  });
+    }, feedback);
+  }, feedback);
 }
 
 element("new-class").addEventListener("click", () => {
@@ -446,13 +554,12 @@ element("new-class").addEventListener("click", () => {
   perform(() => {
     replaceClass({ className: "Neue Klasse", students: [], wishPairs: [], vetoPairs: [] });
     return "Neue Klassenliste angelegt.";
-  });
+  }, element("files-feedback"));
 });
 
 element("print-btn").addEventListener("click", () => window.print());
 
-// Beim ersten Besuch sind Beispieldaten verfügbar.
-let initialStatus = "Beispielprojekt geladen.";
+let initialStatus = "";
 let loadError = false;
 try {
   const stored = loadWorkspace();
@@ -463,7 +570,7 @@ try {
     initialStatus = "Gespeicherter Sitzplan geladen.";
   }
 } catch {
-  initialStatus = "Gespeicherte Daten konnten nicht geladen werden. Das Beispielprojekt ist geöffnet.";
+  initialStatus = "Gespeicherte Daten konnten nicht geladen werden. Ein leerer Sitzplan ist geöffnet.";
   loadError = true;
 }
 

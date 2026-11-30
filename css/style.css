@@ -138,6 +138,16 @@ input {
     color: #a32c2c;
 }
 
+.form-feedback:empty,
+#status:empty {
+    display: none;
+}
+
+input:user-invalid,
+select:user-invalid {
+    border-color: #a32c2c;
+}
+
 /* Eingaben und Werkzeuggruppen benutzen dieselben Abstände wie die Seitenleiste. */
 [hidden],
 .print-only {
@@ -232,6 +242,22 @@ button.secondary:disabled:hover {
     margin-bottom: 12px;
 }
 
+.room-settings {
+    margin: 10px 0 12px;
+    background: #f3f6fa;
+}
+
+#layout-select {
+    width: auto;
+    max-width: 100%;
+}
+
+.room-actions,
+.student-actions,
+.sidebar-actions {
+    margin-top: 12px;
+}
+
 .span-all {
     grid-column: 1 / -1;
 }
@@ -262,11 +288,32 @@ details[open] > summary {
     margin-bottom: 11px;
 }
 
-.sidebar details {
-    margin-top: 14px;
+dialog {
+    width: min(560px, calc(100% - 24px));
+    max-height: calc(100% - 24px);
+    padding: 18px;
+    color: inherit;
+    border: 1px solid #aebed0;
+    border-radius: 8px;
 }
 
-.sidebar fieldset + fieldset {
+dialog::backdrop {
+    background: rgb(23 36 51 / 55%);
+}
+
+.dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.dialog-header h2 {
+    margin: 0;
+}
+
+dialog fieldset + fieldset {
     margin-top: 10px;
 }
 

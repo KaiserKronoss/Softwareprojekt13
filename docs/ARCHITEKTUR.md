@@ -1,8 +1,8 @@
 # Daten und Schnittstellen
 
 Die App verwaltet einen aktuellen Sitzplan und eine Sammlung gespeicherter
-Räume und Klassenlisten. Beim ersten Start lädt sie das Beispielprojekt aus
-`data/example-project.js`.
+Räume und Klassenlisten. Ohne gespeicherten Sitzplan startet sie mit dem leeren Projekt aus
+`data/empty-project.js`.
 
 ## Daten
 
