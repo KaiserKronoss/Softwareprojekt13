@@ -84,9 +84,10 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
   seatToFocus?.focus({ preventScroll: true });
 }
 
-export function connectRoomEditor(svg, { getRoom, selectTable, selectSeat, moveTable }) {
+export function connectRoomEditor(svg, { getRoom, selectTable, selectSeat, moveTable, rotateSelectedTable }) {
   // Beim Ziehen bleibt der beim Antippen erfasste Abstand zur Tischecke erhalten.
   let tableMoving;
+  let lastWheelTime = -Infinity;
 
   function roomPoint(event) {
     const point = new DOMPoint(event.clientX, event.clientY);
@@ -144,6 +145,19 @@ export function connectRoomEditor(svg, { getRoom, selectTable, selectSeat, moveT
   }
   svg.addEventListener("pointercancel", cancelDrag);
   svg.addEventListener("lostpointercapture", cancelDrag);
+
+  // Adams Mausradsteuerung dreht den ausgewählten Tisch in 90°-Schritten.
+  svg.addEventListener("wheel", event => {
+    if (tableMoving || event.ctrlKey || event.deltaY === 0) return;
+    const group = event.target.closest(".table.selected[data-table-id]");
+    if (!group) return;
+
+    event.preventDefault();
+    const now = performance.now();
+    if (now - lastWheelTime < 250) return;
+    lastWheelTime = now;
+    rotateSelectedTable(event.deltaY > 0 ? 90 : -90);
+  }, { passive: false });
 
   svg.addEventListener("click", event => {
     const seat = event.target.closest("[data-seat-id]");
