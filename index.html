@@ -41,6 +41,8 @@
             <select id="layout-select" aria-label="Tischanordnung">
               <option value="rows">Reihen · 30 Plätze</option>
               <option value="groups">Gruppen · 30 Plätze</option>
+              <option value="exam">Klausur · 30 Plätze</option>
+              <option value="e">E-Form · 32 Plätze</option>
             </select>
             <button type="submit" class="secondary">Vorlage anwenden</button>
             <button id="clear-room" type="button" class="secondary">Raum leeren</button>
@@ -60,7 +62,7 @@
           <legend>Sitzplätze</legend>
           <form id="seat-form" class="form-grid">
             <label>Sitzplatz<select id="seat-select"></select></label>
-            <label>Schüler/in<select id="seat-student"></select></label>
+            <label>Schüler/in<input id="seat-student" list="student-options" placeholder="Name eingeben" autocomplete="off" required></label>
             <div class="actions span-all">
               <button id="place-btn" type="submit">Platzieren / tauschen</button>
               <button id="clear-seat" type="button" class="secondary">Platz leeren</button>
@@ -139,8 +141,8 @@
         <p class="hint">Als Nachbarn gelten zwei Personen am selben Tisch. Vetos sind verbindlich, Wünsche werden möglichst erfüllt.</p>
         <p id="pair-warning" class="error" hidden></p>
         <form id="pair-form" class="form-grid">
-          <label>Erste Person<select id="pair-first" required></select></label>
-          <label>Zweite Person<select id="pair-second" required></select></label>
+          <label>Erste Person<input id="pair-first" list="student-options" placeholder="Name eingeben" autocomplete="off" required></label>
+          <label>Zweite Person<input id="pair-second" list="student-options" placeholder="Name eingeben" autocomplete="off" required></label>
           <label>Regel<select id="pair-type">
             <option value="wishPairs">Wunschpaar</option>
             <option value="vetoPairs">Vetopaar</option>
@@ -183,5 +185,6 @@
       </dialog>
     </aside>
   </main>
+  <datalist id="student-options"></datalist>
 </body>
 </html>

@@ -7,6 +7,7 @@ export const DIRECTIONS = { 0: "Zur Tafel", 90: "Nach rechts", 180: "Von der Taf
 const WALL_GAP = 6;
 const TABLE_GAP = 14;
 const BOARD_SPACE = 68;
+const CHAIR_DEPTH = 2 * CHAIR_RADIUS + 3;
 
 export function getSeats(room) {
   return room.tables.flatMap(table => (
@@ -156,7 +157,7 @@ export function addTable(room, tableData) {
 export function addTables(room, tableData, count) {
   if (!Number.isSafeInteger(count) || count < 1) throw new Error("Bitte eine gültige Anzahl Tische eingeben.");
   checkTableSize(tableData);
-  const tableArea = tableData.width * (tableData.height + 2 * CHAIR_RADIUS + 3);
+  const tableArea = tableData.width * (tableData.height + CHAIR_DEPTH);
   const roomArea = (room.widthCm - 2 * WALL_GAP) * (room.heightCm - 2 * WALL_GAP);
   if (count * tableArea > roomArea) throw new Error("Für die gewünschte Anzahl Tische ist der Raum zu klein.");
 
@@ -203,38 +204,86 @@ export function updateTable(room, table, tableData) {
   return rotateTableAndFit(room, updated, rotation - table.rotation);
 }
 
+// In den Vorlagen ist x/y die linke obere Ecke der sichtbaren Tischplatte.
+// Das Raummodell dreht den Tisch dagegen um seine Mitte.
+function layoutTable(x, y, rotation = 0) {
+  const quarterTurn = rotation === 90 || rotation === 270;
+  const offset = quarterTurn ? (DEFAULT_TABLE.width - DEFAULT_TABLE.height) / 2 : 0;
+  return { ...DEFAULT_TABLE, x: x - offset, y: y + offset, rotation };
+}
+
+function rowLayout(columnGap) {
+  const { width, height } = DEFAULT_TABLE;
+  const rowPitch = height + CHAIR_DEPTH + TABLE_GAP;
+  return Array.from({ length: 5 }, (_, row) =>
+    [0, 1, 2].map(column => layoutTable(column * (width + columnGap), row * rowPitch))
+  ).flat();
+}
+
+function groupLayout() {
+  const { width, height } = DEFAULT_TABLE;
+  const groupPitchX = width + height + CHAIR_DEPTH + 45;
+  const groupPitchY = 2 * (height + CHAIR_DEPTH) + 125;
+  return [3, 2].flatMap((groups, row) => Array.from({ length: groups }, (_, column) => {
+    const x = (column - (groups - 1) / 2) * groupPitchX;
+    const y = row * groupPitchY;
+    return [
+      layoutTable(x, y, 180),
+      layoutTable(x, y + height),
+      layoutTable(x + width, y + height - width / 2, 270)
+    ];
+  }).flat());
+}
+
+function eLayout() {
+  const { width, height } = DEFAULT_TABLE;
+  const middleAisle = 130;
+  const oppositeArm = height + width + middleAisle;
+  const armPitch = (4 * width - height) / 3;
+  return [0, 1, 2, 3].flatMap(index => [
+    layoutTable(0, index * width, 90),
+    layoutTable(height, index * armPitch),
+    layoutTable(oppositeArm, index * armPitch),
+    layoutTable(oppositeArm + width, index * width, 270)
+  ]);
+}
+
+const layouts = {
+  rows: () => rowLayout(0),
+  groups: groupLayout,
+  exam: () => rowLayout(160),
+  e: eLayout
+};
+
 export function createLayout(room, layout) {
   const newRoom = { ...room, tables: [] };
   if (layout === "empty") return newRoom;
+  if (!Object.hasOwn(layouts, layout)) throw new Error("Bitte eine gültige Vorlage auswählen.");
 
-  // Bei Gruppen stehen zwei Doppeltische einander gegenüber, mit den Stühlen außen.
-  const group = layout === "groups";
-  const { width, height } = DEFAULT_TABLE;
-  const tableCount = 15;
-  const blocks = group ? Math.ceil(tableCount / 2) : tableCount;
-  const seatDepth = 2 * CHAIR_RADIUS + 3;
-  const blockHeight = group ? 2 * (height + seatDepth) + 8 : height + seatDepth;
-  const columns = Math.floor((room.widthCm - 2 * WALL_GAP + TABLE_GAP) / (width + TABLE_GAP));
-  const rows = Math.ceil(blocks / columns);
-  const lastRowHeight = group && (blocks - 1) % columns === 0 ? height + seatDepth : blockHeight;
-  const neededDepth = BOARD_SPACE + (rows - 1) * (blockHeight + TABLE_GAP) + lastRowHeight + WALL_GAP;
-  if (columns < 1 || room.heightCm < neededDepth) {
-    throw new Error("Der Raum ist für diese Vorlage mit 30 Plätzen zu klein.");
+  const tables = layouts[layout]();
+  const { width, height, seatCount } = DEFAULT_TABLE;
+  const seats = makeSeats(newRoom, width, height, seatCount);
+  const bounds = tables.map(table => {
+    const box = getTableBounds({ ...table, seats });
+    return {
+      left: table.x + box.left, right: table.x + box.right,
+      top: table.y + box.top, bottom: table.y + box.bottom
+    };
+  });
+  const left = Math.min(...bounds.map(box => box.left));
+  const top = Math.min(...bounds.map(box => box.top));
+  const layoutWidth = Math.max(...bounds.map(box => box.right)) - left;
+  const layoutDepth = Math.max(...bounds.map(box => box.bottom)) - top;
+  const minWidth = layoutWidth + 2 * WALL_GAP;
+  const minDepth = layoutDepth + BOARD_SPACE + WALL_GAP;
+  if (room.widthCm < minWidth || room.heightCm < minDepth) {
+    throw new Error(`Diese Vorlage braucht mindestens ${Math.ceil(minWidth)} cm Breite und ${Math.ceil(minDepth)} cm Tiefe.`);
   }
 
-  for (let index = 0; index < blocks; index++) {
-    const column = index % columns;
-    const row = Math.floor(index / columns);
-    const tablesInRow = Math.min(columns, blocks - row * columns);
-    const rowWidth = tablesInRow * (width + TABLE_GAP) - TABLE_GAP;
-    const x = (room.widthCm - rowWidth) / 2 + column * (width + TABLE_GAP);
-    const y = BOARD_SPACE + row * (blockHeight + TABLE_GAP);
-    if (group && index < blocks - 1) {
-      addTable(newRoom, { ...DEFAULT_TABLE, x, y: y + seatDepth, rotation: 180 });
-      addTable(newRoom, { ...DEFAULT_TABLE, x, y: y + seatDepth + height + 8 });
-    } else {
-      addTable(newRoom, { ...DEFAULT_TABLE, x, y });
-    }
+  const offsetX = WALL_GAP + (room.widthCm - minWidth) / 2 - left;
+  const offsetY = BOARD_SPACE + (room.heightCm - minDepth) / 2 - top;
+  for (const table of tables) {
+    addTable(newRoom, { ...table, x: table.x + offsetX, y: table.y + offsetY });
   }
   return newRoom;
 }

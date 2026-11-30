@@ -3,8 +3,8 @@ export const state = {
   students: [],
   room: {
     name: "Neuer Raum",
-    widthCm: 750,
-    heightCm: 700,
+    widthCm: 900,
+    heightCm: 800,
     tables: []
   },
   assignments: {},

@@ -14,6 +14,9 @@ const element = id => document.getElementById(id);
 const library = { rooms: [], classes: [] };
 const selection = { seatId: "", tableId: "", studentId: "" };
 const pairLabels = { wishPairs: "Wunschpaar", vetoPairs: "Vetopaar" };
+const studentOptions = element("student-options");
+const seatStudent = element("seat-student");
+const pairStudents = [element("pair-first"), element("pair-second")];
 const tableForm = element("table-form");
 let savedTableFields;
 
@@ -28,10 +31,44 @@ function setOptions(id, options, prompt, value = element(id).value) {
   select.value = options.some(([key]) => key === value) ? value : "";
 }
 
-function renderPairs(studentOptions, conflicts) {
-  const names = new Map(studentOptions);
-  setOptions("pair-first", studentOptions, "Auswählen");
-  setOptions("pair-second", studentOptions, "Auswählen");
+function studentIdFor(input) {
+  const label = input.value.trim();
+  return Array.from(studentOptions.children).find(option => option.value === label)?.dataset.studentId ?? "";
+}
+
+function validateStudent(input) {
+  input.setCustomValidity(input.value && !studentIdFor(input) ? "Bitte einen Namen aus der Klassenliste auswählen." : "");
+}
+
+function renderStudentOptions() {
+  const selectedPairIds = pairStudents.map(studentIdFor);
+  const people = state.students.map(({ id, name }) => [id, name.trim().replace(/\s+/g, " ")]);
+  const counts = new Map();
+  for (const [, name] of people) counts.set(name, (counts.get(name) ?? 0) + 1);
+  const reserved = new Set(counts.keys());
+  const names = new Map();
+  const options = people.map(([id, name]) => {
+    let label = name;
+    if (counts.get(name) > 1) {
+      let number = 0;
+      do label = `${name} (${++number})`; while (reserved.has(label));
+      reserved.add(label);
+    }
+    names.set(id, label);
+    const option = new Option(label, label);
+    option.dataset.studentId = id;
+    return option;
+  });
+  studentOptions.replaceChildren(...options);
+  seatStudent.value = names.get(selection.studentId) ?? "";
+  pairStudents.forEach((input, index) => {
+    if (selectedPairIds[index]) input.value = names.get(selectedPairIds[index]) ?? "";
+  });
+  for (const input of [seatStudent, ...pairStudents]) validateStudent(input);
+  return names;
+}
+
+function renderPairs(names, conflicts) {
   element("add-pair").disabled = state.students.length < 2;
   const list = element("pair-list");
   list.replaceChildren();
@@ -76,7 +113,7 @@ function renderPrintRoster() {
 
 function render() {
   const seats = getSeats(state.room);
-  const studentOptions = state.students.map(student => [student.id, student.name]);
+  const names = renderStudentOptions();
   const tableOptions = state.room.tables.map((table, index) => [table.id, `Tisch ${index + 1}`]);
   const seatOptions = state.room.tables.flatMap((table, index) => table.seats.map((seat, seatIndex) => [
     seat.id, `Tisch ${index + 1} · Platz ${seatIndex + 1}${state.fixedSeats.includes(seat.id) ? " (fixiert)" : ""}`
@@ -92,7 +129,6 @@ function render() {
   renderPrintRoster();
 
   setOptions("seat-select", seatOptions, "Platz auswählen", selection.seatId);
-  setOptions("seat-student", studentOptions, "Schüler/in auswählen", selection.studentId);
   setOptions("table-select", tableOptions, "Neuer Tisch", selection.tableId);
   const occupant = state.assignments[selection.seatId];
   element("place-btn").disabled = !selection.seatId || !selection.studentId;
@@ -105,7 +141,7 @@ function render() {
     ? `Vetoverstöße im aktuellen Plan: ${conflicts.vetoes.length}`
     : "";
   element("pair-warning").hidden = conflicts.vetoes.length === 0;
-  renderPairs(studentOptions, conflicts);
+  renderPairs(names, conflicts);
 
   setOptions("saved-room", library.rooms.map(room => [room.name, room.name]), "Raum auswählen");
   setOptions("saved-class", library.classes.map(item => [item.className, item.className]), "Klasse auswählen");
@@ -453,9 +489,12 @@ element("remove-table").addEventListener("click", () => {
 
 // Schüler setzen, Plätze fixieren und zufällig verteilen
 element("seat-select").addEventListener("change", event => selectSeat(event.target.value));
-element("seat-student").addEventListener("change", event => {
-  selection.studentId = event.target.value;
-  element("place-btn").disabled = !selection.seatId || !selection.studentId;
+for (const input of [seatStudent, ...pairStudents]) {
+  input.addEventListener("input", () => validateStudent(input));
+}
+seatStudent.addEventListener("input", () => {
+  selection.studentId = studentIdFor(seatStudent);
+  element("place-btn").disabled = !selection.seatId || !seatStudent.value.trim();
 });
 
 onSubmit("seat-form", () => {
@@ -487,14 +526,13 @@ element("shuffle-btn").addEventListener("click", () => perform(() => {
 }));
 
 onSubmit("pair-form", () => {
-  const first = element("pair-first").value;
-  const second = element("pair-second").value;
+  const [first, second] = pairStudents.map(studentIdFor);
   if (!first || !second || first === second) throw new Error("Bitte zwei verschiedene Personen auswählen.");
   const exists = [...state.wishPairs, ...state.vetoPairs].some(pair => pair.includes(first) && pair.includes(second));
   if (exists) throw new Error("Für dieses Paar ist bereits eine Regel vorhanden.");
   const type = element("pair-type").value;
   state[type].push([first, second]);
-  element("pair-first").value = element("pair-second").value = "";
+  for (const input of pairStudents) input.value = "";
   return `${pairLabels[type]} hinzugefügt.`;
 });
 
@@ -515,6 +553,7 @@ for (const button of document.querySelectorAll("[data-dialog]")) {
 function replaceClass(data) {
   Object.assign(state, data);
   resetAssignments();
+  for (const input of pairStudents) input.value = "";
   element("class-name").value = state.className;
 }
 
