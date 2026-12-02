@@ -3,9 +3,21 @@
 }
 
 :root {
+    --page-background: #e9e9e9;
+    --panel-background: #f7f7f7;
+    --input-background: #fff;
+    --muted-background: #f0f0f0;
+    --secondary-background: #dedede;
+    --secondary-hover: #d2d2d2;
+    --panel-border: #cecece;
+    --control-border: #858585;
+    --text-color: #242424;
+    --muted-text-color: #555;
+    --brand-green: #274519;
+    --brand-green-dark: #1c3312;
+
     font-family: Arial, Helvetica, sans-serif;
-    color: #172433;
-    background: #f3f6fa;
+    color: var(--text-color);
 }
 
 body {
@@ -15,6 +27,7 @@ body {
     height: 100dvh;
     margin: 0;
     overflow: hidden;
+    background: var(--panel-background);
 }
 
 .site-header,
@@ -25,8 +38,8 @@ body {
 .site-header {
     overflow-wrap: anywhere;
     padding: 20px 28px;
-    background: #fff;
-    border-bottom: 1px solid #dce4ed;
+    background: var(--panel-background);
+    border-bottom: 1px solid var(--panel-border);
 }
 
 .site-header:has(#app-error:empty) {
@@ -75,8 +88,8 @@ p,
 
 #shuffle-feedback:not(:empty) {
     padding: 8px 10px;
-    background: white;
-    border: 1px solid #dce4ed;
+    background: var(--panel-background);
+    border: 1px solid var(--panel-border);
     border-radius: 7px;
 }
 
@@ -90,8 +103,16 @@ p,
 
 .tools-bar {
     padding: 12px 18px;
-    background: #fff;
-    border-bottom: 1px solid #dce4ed;
+    background: var(--page-background);
+    border-bottom: 1px solid var(--panel-border);
+}
+
+.tools-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--brand-green-dark);
+    font: bold 1.5rem "Comic Sans MS", "Comic Sans", cursive;
 }
 
 .tools-logo {
@@ -100,8 +121,12 @@ p,
 }
 
 button {
-    background: #20659a;
-    color: white;
+    --button-background: var(--brand-green);
+    --button-hover: var(--brand-green-dark);
+    --button-text-color: var(--input-background);
+
+    background: var(--button-background);
+    color: var(--button-text-color);
     border: none;
     border-radius: 7px;
     padding: 10px 13px;
@@ -110,22 +135,20 @@ button {
 }
 
 button:hover {
-    background: #184e77;
+    background: var(--button-hover);
 }
 
 button:focus-visible,
 input:focus-visible {
-    outline: 3px solid #71aede;
+    outline: 3px solid var(--brand-green);
     outline-offset: 2px;
 }
 
-button.secondary {
-    background: #e6edf4;
-    color: #18344c;
-}
-
-button.secondary:hover {
-    background: #d6e1ec;
+button.secondary:not(#shuffle-btn),
+#print-btn {
+    --button-background: var(--secondary-background);
+    --button-hover: var(--secondary-hover);
+    --button-text-color: var(--text-color);
 }
 
 .app-layout {
@@ -151,7 +174,8 @@ button.secondary:hover {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    border: 1px solid #dce4ed;
+    border: 1px solid var(--panel-border);
+    background: var(--page-background);
 }
 
 .sidebar-content {
@@ -171,13 +195,12 @@ button.secondary:hover {
     overflow-y: auto;
     overflow-wrap: anywhere;
     padding: 12px 18px;
-    border-top: 1px solid #dce4ed;
+    border-top: 1px solid var(--panel-border);
 }
 
 .workspace,
 .editor-sidebar {
     min-height: 0;
-    background: white;
     border-radius: 12px;
 }
 
@@ -190,8 +213,8 @@ button.secondary:hover {
 }
 
 .student-list li {
-    background: #edf3f9;
-    border: 1px solid #e1e9f0;
+    background: var(--muted-background);
+    border: 1px solid var(--panel-border);
     border-radius: 6px;
     padding: 8px 10px;
 }
@@ -213,21 +236,25 @@ button.secondary:hover {
 
 input {
     font: inherit;
+    color: inherit;
+    background: var(--input-background);
+    accent-color: var(--brand-green);
     width: 100%;
     min-width: 0;
     padding: 9px;
-    border: 1px solid #aebed0;
+    border: 1px solid var(--control-border);
     border-radius: 6px;
 }
 
 .status {
     margin: 5px 0;
-    color: #2c5273;
+    color: var(--brand-green-dark);
     font-weight: bold;
 }
 
-.status.error {
-    color: #a32c2c;
+.status.error,
+.error {
+    color: var(--text-color);
 }
 
 .form-feedback:empty {
@@ -236,7 +263,7 @@ input {
 
 input:user-invalid,
 select:user-invalid {
-    border-color: #a32c2c;
+    border-color: var(--text-color);
 }
 
 [hidden],
@@ -255,12 +282,8 @@ select:user-invalid {
 }
 
 .hint {
-    color: #465b70;
+    color: var(--muted-text-color);
     font-size: 0.9rem;
-}
-
-.error {
-    color: #a32c2c;
 }
 
 label {
@@ -277,16 +300,16 @@ label + .inline-form {
 select {
     font: inherit;
     color: inherit;
-    background: white;
+    background: var(--input-background);
     width: 100%;
     min-width: 0;
     padding: 9px;
-    border: 1px solid #aebed0;
+    border: 1px solid var(--control-border);
     border-radius: 6px;
 }
 
 select:focus-visible {
-    outline: 3px solid #71aede;
+    outline: 3px solid var(--brand-green);
     outline-offset: 2px;
 }
 
@@ -296,11 +319,7 @@ button:disabled {
 }
 
 button:disabled:hover {
-    background: #20659a;
-}
-
-button.secondary:disabled:hover {
-    background: #e6edf4;
+    background: var(--button-background);
 }
 
 .form-grid {
@@ -334,7 +353,7 @@ fieldset {
     min-width: 0;
     margin: 0;
     padding: 10px 12px 12px;
-    border: 1px solid #dce4ed;
+    border: 1px solid var(--panel-border);
     border-radius: 8px;
 }
 
@@ -363,6 +382,10 @@ dialog fieldset + fieldset {
     margin-top: 12px;
 }
 
+dialog fieldset {
+    background: var(--muted-background);
+}
+
 dialog legend {
     font-weight: bold;
 }
@@ -372,12 +395,13 @@ dialog {
     max-height: calc(100% - 24px);
     padding: 18px;
     color: inherit;
-    border: 1px solid #aebed0;
+    background: var(--panel-background);
+    border: 1px solid var(--control-border);
     border-radius: 8px;
 }
 
 dialog::backdrop {
-    background: rgb(23 36 51 / 55%);
+    background: rgb(36 36 36 / 55%);
 }
 
 .dialog-header {
@@ -406,7 +430,7 @@ dialog::backdrop {
     flex-shrink: 0;
     margin: 0;
     padding: 14px 18px;
-    border-bottom: 1px solid #dce4ed;
+    border-bottom: 1px solid var(--panel-border);
 }
 
 .student-dialog-content {
@@ -461,18 +485,18 @@ input[type="checkbox"] {
 }
 
 .unseated {
-    color: #526778;
+    color: var(--muted-text-color);
 }
 
 .remove-button {
     padding: 2px 10px;
     background: transparent;
-    color: #344e65;
+    color: var(--text-color);
     font-size: 1.2rem;
 }
 
 .remove-button:hover {
-    background: #dce7f1;
+    background: var(--secondary-hover);
 }
 
 @media (max-width: 820px) {

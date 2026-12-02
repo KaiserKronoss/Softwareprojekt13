@@ -20,7 +20,10 @@
   </header>
 
   <nav class="tools-bar screen-only" aria-label="Sitzplan-Werkzeuge">
-    <img class="tools-logo" src="./assets/logolightmode.png" alt="SekiMix" width="36" height="36">
+    <span class="tools-brand">
+      <img class="tools-logo" src="./assets/logolightmode.png" alt="" width="36" height="36">
+      <span>SekiMix</span>
+    </span>
     <button type="button" class="secondary" data-dialog="room-dialog" aria-haspopup="dialog" aria-controls="room-dialog">Raum verwalten</button>
     <button type="button" class="secondary" data-dialog="students-dialog" aria-haspopup="dialog" aria-controls="students-dialog">Schüler verwalten</button>
     <div class="header-actions">
@@ -31,8 +34,8 @@
   </nav>
 
   <main class="app-layout">
-    <aside class="editor-sidebar" aria-label="Tische und Sitzplätze bearbeiten">
-      <div class="sidebar-content screen-only">
+    <aside class="editor-sidebar screen-only" aria-label="Tische und Sitzplätze bearbeiten">
+      <div class="sidebar-content">
         <p class="hint selection-hint">Wähle einen Tisch oder Sitzplatz aus, um ihn zu bearbeiten.</p>
         <button id="add-tables" type="button" class="secondary" data-dialog="new-table-dialog" aria-haspopup="dialog" aria-controls="new-table-dialog">Neuer Tisch</button>
         <section id="table-panel" aria-labelledby="table-title">
@@ -45,8 +48,6 @@
               <label>Plätze<select id="table-seats" name="seatCount"><option value="2">2 Plätze</option><option value="1">1 Platz</option></select></label>
               <label>Richtung<select id="table-direction" name="rotation"></select></label>
               <p id="table-width-hint" class="hint span-all">Mindestens 46 cm für einen Platz, 92 cm für zwei Plätze.</p>
-              <label>X-Position (cm)<input id="table-x" type="number" step="any" required></label>
-              <label>Y-Position (cm)<input id="table-y" type="number" step="any" required></label>
               <div class="actions span-all">
                 <button type="submit">Tisch ändern</button>
                 <button id="remove-table" type="button" class="secondary">Tisch entfernen</button>
@@ -79,8 +80,8 @@
     </aside>
 
     <section class="workspace" aria-label="Raumansicht">
+      <img class="print-logo print-only" src="./assets/logolightmode.png" alt="SekiMix" width="48" height="48">
       <svg id="room-svg" role="group" aria-label="Raumansicht mit Tischen und Sitzplätzen"></svg>
-      <div id="print-roster" class="print-only"></div>
     </section>
   </main>
 
@@ -200,17 +201,15 @@
         <ul id="pair-list" class="pair-list"></ul>
       </fieldset>
       <fieldset>
-        <legend>Klassenliste verwalten</legend>
-        <p class="hint">Der aktuelle Sitzplan wird automatisch in diesem Browser gespeichert.
-          Laden und Importieren setzen die Sitzzuordnung zurück.</p>
-        <label>Gespeicherte Klassenliste<select id="saved-class"></select></label>
+        <legend>Klasse verwalten</legend>
+        <label>Gespeicherte Klasse<select id="saved-class"></select></label>
         <div class="actions">
           <button id="save-class" type="button" class="secondary">Speichern</button>
           <button id="load-class" type="button" class="secondary">Laden</button>
           <button id="new-class" type="button" class="secondary">Neue Klasse</button>
-          <button id="export-class" type="button" class="secondary">JSON exportieren</button>
+          <button id="export-class" type="button" class="secondary">Klasse exportieren</button>
         </div>
-        <label>Klassenliste importieren<input id="import-class" type="file" accept=".json,application/json"></label>
+        <label>Klasse importieren<input id="import-class" type="file" accept=".json,application/json"></label>
         <p id="saved-class-feedback" class="status form-feedback" role="status"></p>
       </fieldset>
     </div>

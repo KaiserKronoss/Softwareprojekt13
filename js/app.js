@@ -97,21 +97,6 @@ function renderPairs(names, conflicts) {
   }
 }
 
-function renderPrintRoster() {
-  const roster = element("print-roster");
-  roster.replaceChildren();
-  const names = new Map(state.students.map(student => [student.id, student.name]));
-  for (const [index, table] of state.room.tables.entries()) {
-    const entry = document.createElement("p");
-    const heading = document.createElement("strong");
-    heading.textContent = `T${index + 1} · `;
-    const seats = table.seats.map((seat, seatIndex) =>
-      `${seatIndex + 1}. ${names.get(state.assignments[seat.id]) ?? "frei"}`);
-    entry.append(heading, seats.join("  /  "));
-    roster.append(entry);
-  }
-}
-
 function render() {
   const seats = getSeats(state.room);
   const names = renderStudentOptions();
@@ -128,7 +113,6 @@ function render() {
   element("clear-class").disabled = state.students.length === 0;
   element("clear-room").disabled = state.room.tables.length === 0;
   renderRoom(element("room-svg"), state.room, state.students, state.assignments, { ...selection, fixedSeats: state.fixedSeats });
-  renderPrintRoster();
 
   element("table-panel").hidden = Boolean(selection.seatId);
   element("seat-panel").hidden = !selection.seatId;
@@ -192,8 +176,6 @@ function syncTableForm() {
   fields.disabled = !table;
   if (table) {
     setTableDimensions(tableForm, { ...table, seatCount: table.seats.length });
-    element("table-x").value = table.x;
-    element("table-y").value = table.y;
   }
   savedTableFields = tableFieldValues();
   showStatus("", false, element("table-feedback"));
@@ -448,8 +430,7 @@ onSubmit("table-form", () => {
   const index = state.room.tables.findIndex(table => table.id === selection.tableId);
   if (index === -1) throw new Error("Bitte einen Tisch auswählen.");
   const table = state.room.tables[index];
-  const x = element("table-x").valueAsNumber;
-  const y = element("table-y").valueAsNumber;
+  const { x, y } = table;
   const updated = updateTable(state.room, table, { ...readTableDimensions(tableForm), x, y });
   removeSeats(table.seats.slice(updated.seats.length));
   state.room.tables[index] = updated;

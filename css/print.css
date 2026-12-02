@@ -1,7 +1,7 @@
 @media print {
     @page {
         size: A4 landscape;
-        margin: 12mm;
+        margin: 0;
     }
 
     :root,
@@ -16,6 +16,7 @@
         display: block;
         height: auto;
         overflow: visible;
+        padding: 12mm;
     }
 
     .header-actions,
@@ -33,53 +34,31 @@
         padding: 0;
     }
 
-    .workspace,
-    .editor-sidebar {
+    .workspace {
         display: block;
-        border: 0;
         padding: 0;
     }
 
-    .editor-sidebar,
-    .sidebar-footer {
-        overflow: visible;
-    }
-
-    .sidebar-footer {
-        max-height: none;
-        border: 0;
-        padding: 0 0 4mm;
+    .print-logo {
+        width: 12mm;
+        height: 12mm;
+        margin-bottom: 3mm;
+        object-fit: contain;
     }
 
     #room-svg {
         width: 100%;
-        height: 114mm;
-        background: white;
+        height: 170mm;
         break-inside: avoid;
     }
 
     #room-svg .table-top {
-        stroke: #416f95;
+        stroke: var(--table-stroke);
         stroke-width: 2;
     }
 
     #room-svg .chair {
-        stroke: #416f95;
+        stroke: var(--chair-stroke);
         stroke-width: 6;
-    }
-
-    /* Die vollständigen Namen bleiben auch bei engen Tischanordnungen lesbar. */
-    #print-roster {
-        margin-top: 4mm;
-        columns: 2;
-        column-gap: 8mm;
-        font-size: 10pt;
-        overflow-wrap: anywhere;
-    }
-
-    #print-roster p {
-        margin: 0 0 0.8mm;
-        line-height: 1.2;
-        break-inside: avoid;
     }
 }

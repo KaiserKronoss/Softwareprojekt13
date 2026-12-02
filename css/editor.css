@@ -1,39 +1,41 @@
 #room-svg {
+    --table-stroke: #666;
+    --chair-stroke: #525252;
+
     display: block;
     flex: 1;
     width: 100%;
     min-height: 0;
     border-radius: 6px;
-    background: #f3f6fa;
     user-select: none;
     touch-action: pinch-zoom;
 }
 
 .room-border {
-    fill: #fff;
-    stroke: #7892ac;
+    fill: var(--page-background);
+    stroke: #767676;
     stroke-width: 5;
 }
 
 .board {
-    fill: #2c5a59;
+    fill: var(--brand-green);
 }
 
 .board-label {
-    fill: white;
+    fill: var(--input-background);
     text-anchor: middle;
     dominant-baseline: middle;
     font-weight: bold;
 }
 
 .table-top {
-    fill: #d5e6f6;
-    stroke: #416f95;
+    fill: #d3d3d3;
+    stroke: var(--table-stroke);
     stroke-width: 2;
 }
 
 .chair {
-    stroke: #416f95;
+    stroke: var(--chair-stroke);
     stroke-width: 6;
     stroke-linecap: round;
 }
@@ -48,7 +50,7 @@
 }
 
 .table-label {
-    fill: #20374e;
+    fill: var(--text-color);
     text-anchor: middle;
     dominant-baseline: middle;
     font-weight: bold;
@@ -56,7 +58,7 @@
 }
 
 .table.selected .table-top {
-    stroke: #20659a;
+    stroke: var(--brand-green-dark);
     stroke-width: 4;
 }
 
@@ -65,13 +67,13 @@
 }
 
 .seat.fixed .chair {
-    stroke: #2c5a59;
+    stroke: var(--brand-green);
     stroke-width: 7;
 }
 
 .seat.selected .chair,
 .seat:focus-visible .chair {
-    stroke: #172433;
+    stroke: var(--text-color);
     stroke-width: 9;
 }
 
