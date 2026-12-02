@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sitzplan-Generator</title>
+  <title>SekiMix</title>
   <link rel="icon" type="image/png" href="./assets/logolightmode.png">
   <link rel="icon" type="image/png" href="./assets/logodarkmode.png" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="./css/style.css">
@@ -12,132 +12,179 @@
   <script type="module" src="./js/app.js"></script>
 </head>
 <body>
-  <header class="site-header">
-    <div>
-      <h1>Sitzplan-Generator</h1>
-      <p id="project-info">Sitzplan wird geladen …</p>
-    </div>
-    <div class="header-actions">
-      <button id="shuffle-btn" type="button">Zufällig verteilen</button>
-      <button id="print-btn" type="button" class="secondary">Drucken / PDF</button>
+  <header class="site-header screen-only">
+    <div class="actions">
+      <p id="app-error" class="status error" role="alert"></p>
+      <button id="dismiss-app-error" type="button" class="secondary" aria-label="Fehlermeldung schließen">Schließen</button>
     </div>
   </header>
 
-  <main class="app-layout">
-    <section class="workspace" aria-labelledby="room-title">
-      <h2 id="room-title">Raumansicht</h2>
-      <p id="status" class="status" role="status">Sitzplan wird geladen …</p>
-      <fieldset class="room-settings screen-only">
-        <legend>Raum und Vorlagen</legend>
-        <form id="room-form" class="form-grid room-form">
-          <label>Raumname<input id="room-name" maxlength="120" required></label>
-          <label>Breite (cm)<input id="room-width" type="number" min="100" max="5000" step="any" required></label>
-          <label>Tiefe (cm)<input id="room-height" type="number" min="100" max="5000" step="any" required></label>
-          <div class="actions"><button type="submit" class="secondary">Raum ändern</button></div>
-          <p class="status form-feedback span-all" role="status"></p>
-        </form>
-        <form id="layout-form">
-          <div class="actions">
-            <select id="layout-select" aria-label="Tischanordnung">
-              <option value="rows">Reihen · 30 Plätze</option>
-              <option value="groups">Gruppen · 30 Plätze</option>
-              <option value="exam">Klausur · 30 Plätze</option>
-              <option value="e">E-Form · 32 Plätze</option>
-            </select>
-            <button type="submit" class="secondary">Vorlage anwenden</button>
-            <button id="clear-room" type="button" class="secondary">Raum leeren</button>
-          </div>
-          <p id="layout-feedback" class="status form-feedback" role="status"></p>
-        </form>
-      </fieldset>
-      <div class="actions room-actions screen-only">
-        <button id="add-tables" type="button" aria-controls="table-tools">Tische hinzufügen</button>
-      </div>
-      <p class="hint screen-only">Tische lassen sich ziehen. Wähle einen Stuhl zum Platzieren oder Tauschen.</p>
-      <svg id="room-svg" role="group" aria-label="Raumansicht mit Tischen und Sitzplätzen"></svg>
-      <div id="print-roster" class="print-only"></div>
+  <nav class="tools-bar screen-only" aria-label="Sitzplan-Werkzeuge">
+    <img class="tools-logo" src="./assets/logolightmode.png" alt="SekiMix" width="36" height="36">
+    <button type="button" class="secondary" data-dialog="room-dialog" aria-haspopup="dialog" aria-controls="room-dialog">Raum verwalten</button>
+    <button type="button" class="secondary" data-dialog="students-dialog" aria-haspopup="dialog" aria-controls="students-dialog">Schüler verwalten</button>
+    <div class="header-actions">
+      <button id="shuffle-btn" type="button" class="secondary">Zufällig verteilen</button>
+      <button id="print-btn" type="button">Drucken / PDF</button>
+      <p id="shuffle-feedback" class="status" role="status"></p>
+    </div>
+  </nav>
 
-      <div class="workspace-tools screen-only">
-        <fieldset>
-          <legend>Sitzplätze</legend>
+  <main class="app-layout">
+    <aside class="editor-sidebar" aria-label="Tische und Sitzplätze bearbeiten">
+      <div class="sidebar-content screen-only">
+        <p class="hint selection-hint">Wähle einen Tisch oder Sitzplatz aus, um ihn zu bearbeiten.</p>
+        <button id="add-tables" type="button" class="secondary" data-dialog="new-table-dialog" aria-haspopup="dialog" aria-controls="new-table-dialog">Neuer Tisch</button>
+        <section id="table-panel" aria-labelledby="table-title">
+          <h2 id="table-title" tabindex="-1">Tisch bearbeiten</h2>
+          <form id="table-form" class="form-grid">
+            <fieldset id="table-fields" class="form-grid span-all" hidden disabled>
+              <legend class="visually-hidden">Tischeigenschaften</legend>
+              <label>Breite (cm)<input id="table-width" name="width" type="number" min="46" step="any" aria-describedby="table-width-hint" required></label>
+              <label>Tiefe (cm)<input id="table-height" name="height" type="number" min="30" step="any" required></label>
+              <label>Plätze<select id="table-seats" name="seatCount"><option value="2">2 Plätze</option><option value="1">1 Platz</option></select></label>
+              <label>Richtung<select id="table-direction" name="rotation"></select></label>
+              <p id="table-width-hint" class="hint span-all">Mindestens 46 cm für einen Platz, 92 cm für zwei Plätze.</p>
+              <label>X-Position (cm)<input id="table-x" type="number" step="any" required></label>
+              <label>Y-Position (cm)<input id="table-y" type="number" step="any" required></label>
+              <div class="actions span-all">
+                <button type="submit">Tisch ändern</button>
+                <button id="remove-table" type="button" class="secondary">Tisch entfernen</button>
+              </div>
+            </fieldset>
+            <p id="table-feedback" class="status form-feedback span-all" role="status"></p>
+          </form>
+        </section>
+
+        <section id="seat-panel" aria-labelledby="seat-title" hidden>
+          <h2 id="seat-title">Sitzplätze</h2>
           <form id="seat-form" class="form-grid">
-            <label>Sitzplatz<select id="seat-select"></select></label>
-            <label>Schüler/in<input id="seat-student" list="student-options" placeholder="Name eingeben" autocomplete="off" required></label>
+            <label class="span-all">Sitzplatz<select id="seat-select"></select></label>
+            <label class="span-all">Schüler/in<input id="seat-student" list="student-options" placeholder="Name eingeben" autocomplete="off" required></label>
             <div class="actions span-all">
               <button id="place-btn" type="submit">Platzieren / tauschen</button>
               <button id="clear-seat" type="button" class="secondary">Platz leeren</button>
               <label class="check-label"><input id="fix-seat" type="checkbox"> Platz fixieren</label>
             </div>
+            <p id="seat-feedback" class="status form-feedback span-all" role="status"></p>
           </form>
           <p class="hint">Beim Platzieren wird der Zielplatz fixiert. Beim Tausch behalten beide Plätze ihre bisherigen Fixierungen.</p>
-        </fieldset>
-
-        <details id="table-tools" open>
-          <summary>Tische bearbeiten</summary>
-          <form id="table-form" class="form-grid">
-            <label class="span-all">Tisch<select id="table-select"></select></label>
-            <label id="table-quantity-label">Anzahl Tische<input id="table-quantity" type="number" min="1" step="1" required></label>
-            <label>Breite (cm)<input id="table-width" type="number" min="46" step="any" aria-describedby="table-width-hint" required></label>
-            <label>Tiefe (cm)<input id="table-height" type="number" min="30" step="any" required></label>
-            <label>Plätze<select id="table-seats"><option value="2">2 Plätze</option><option value="1">1 Platz</option></select></label>
-            <label>Richtung<select id="table-direction"></select></label>
-            <p id="table-width-hint" class="hint span-all">Mindestens 46 cm für einen Platz, 92 cm für zwei Plätze.</p>
-            <div id="table-position" class="form-grid span-all" hidden>
-              <label>X-Position (cm)<input id="table-x" type="number" step="any" required></label>
-              <label>Y-Position (cm)<input id="table-y" type="number" step="any" required></label>
-            </div>
-            <div class="actions span-all">
-              <button id="save-table" type="submit">Tisch hinzufügen</button>
-              <button id="remove-table" type="button" class="secondary" hidden>Tisch entfernen</button>
-            </div>
-            <p id="table-feedback" class="status form-feedback span-all" role="status"></p>
-          </form>
-          <p class="hint">Wähle einen Tisch aus und drehe ihn mit dem Mausrad über dem Tisch.
-            Mit <kbd>R</kbd> drehst du im Uhrzeigersinn, mit <kbd>Umschalt</kbd> + <kbd>R</kbd> in die Gegenrichtung.</p>
-        </details>
-
+          <button id="edit-seat-table" type="button" class="secondary" aria-controls="table-panel">Zugehörigen Tisch bearbeiten</button>
+        </section>
       </div>
+      <footer class="sidebar-footer">
+        <h1 id="project-title">SekiMix</h1>
+        <p id="project-info">Sitzplan wird geladen …</p>
+      </footer>
+    </aside>
+
+    <section class="workspace" aria-label="Raumansicht">
+      <svg id="room-svg" role="group" aria-label="Raumansicht mit Tischen und Sitzplätzen"></svg>
+      <div id="print-roster" class="print-only"></div>
     </section>
+  </main>
 
-    <aside class="sidebar" aria-labelledby="students-title">
-      <h2 id="students-title">Klassenliste</h2>
-      <form id="class-form">
-        <label for="class-name">Klassenname</label>
-        <div class="inline-form">
-          <input id="class-name" type="text" maxlength="120" required>
-          <button type="submit" class="secondary">Ändern</button>
-        </div>
-        <p class="status form-feedback" role="status"></p>
+  <dialog id="room-dialog" class="screen-only" aria-labelledby="room-settings-title">
+    <div class="dialog-header">
+      <h2 id="room-settings-title">Raum verwalten</h2>
+      <form method="dialog"><button type="submit" class="secondary">Schließen</button></form>
+    </div>
+    <fieldset>
+      <legend>Raumeinstellungen</legend>
+      <form id="room-form" class="form-grid">
+          <label>Breite (cm)<input id="room-width" type="number" min="100" max="5000" step="any" required></label>
+          <label>Tiefe (cm)<input id="room-height" type="number" min="100" max="5000" step="any" required></label>
+          <label>Raumname<input id="room-name" maxlength="120" required></label>
+        <div class="actions"><button type="submit" class="secondary">Einstellungen anwenden</button></div>
+        <p class="status form-feedback span-all" role="status"></p>
       </form>
-      <ul id="student-list" class="student-list"></ul>
-      <div class="actions student-actions">
-        <button id="clear-class" type="button" class="secondary" disabled>Alle Schüler löschen</button>
-      </div>
-      <p id="class-feedback" class="status form-feedback" role="status"></p>
-      <form id="add-student-form" class="add-student-form">
-        <label for="student-name">Name hinzufügen</label>
-        <div class="inline-form">
-          <input id="student-name" type="text" placeholder="Vor- und Nachname" required maxlength="120">
-          <button type="submit">Hinzufügen</button>
+    </fieldset>
+    <fieldset>
+      <legend>Vorlagen</legend>
+      <form id="layout-form">
+        <div class="actions">
+          <select id="layout-select" aria-label="Tischanordnung">
+            <option value="rows">Reihen · 30 Plätze</option>
+            <option value="groups">Gruppen · 30 Plätze</option>
+            <option value="exam">Klausur · 30 Plätze</option>
+            <option value="e">E-Form · 32 Plätze</option>
+          </select>
+          <button type="submit" class="secondary">Vorlage anwenden</button>
+          <button id="clear-room" type="button" class="secondary">Raum leeren</button>
         </div>
-        <p class="status form-feedback" role="status"></p>
+        <p id="layout-feedback" class="status form-feedback" role="status"></p>
       </form>
-      <div class="add-student-form">
-        <label for="excelFile">Schüler aus Excel hinzufügen</label>
-        <input id="excelFile" type="file" accept=".xlsx" aria-describedby="excel-help">
-        <p id="excel-help" class="hint">Erste Zeile der .xlsx-Datei: Vorname und Name oder Nachname.</p>
+    </fieldset>
+    <fieldset>
+      <legend>Speichern, Import und Export</legend>
+      <p class="hint">Laden und Importieren setzen die Sitzzuordnung zurück.</p>
+      <button id="save-room" type="button" class="secondary">Raum im Browser speichern</button>
+      <button id="export-room" type="button" class="secondary">JSON exportieren</button>
+      <label>Raum-JSON importieren<input id="import-room" type="file" accept=".json,application/json"></label>
+      <p id="saved-room-feedback" class="status form-feedback" role="status"></p>
+      <label for="saved-room">Raum aus dem Browser laden</label>
+      <div class="actions">
+        <select id="saved-room"></select>
+        <button id="load-room" type="button" class="secondary">Laden</button>
       </div>
+    </fieldset>
+  </dialog>
 
-      <div class="actions sidebar-actions">
-        <button type="button" class="secondary" data-dialog="pair-dialog" aria-haspopup="dialog" aria-controls="pair-dialog">Wunsch- und Vetopaare</button>
-        <button type="button" class="secondary" data-dialog="files-dialog" aria-haspopup="dialog" aria-controls="files-dialog">Speichern und Dateien</button>
-      </div>
+  <dialog id="new-table-dialog" class="screen-only" aria-labelledby="new-table-title">
+    <div class="dialog-header">
+      <h2 id="new-table-title">Neuer Tisch</h2>
+      <form method="dialog"><button type="submit" class="secondary">Schließen</button></form>
+    </div>
+    <form id="new-table-form" class="form-grid">
+      <label>Anzahl Tische<input id="table-quantity" type="number" value="1" min="1" step="1" required autofocus></label>
+      <label>Plätze pro Tisch<select name="seatCount"><option value="2">2 Plätze</option><option value="1">1 Platz</option></select></label>
+      <label>Breite (cm)<input name="width" type="number" min="46" step="any" aria-describedby="new-table-width-hint" required></label>
+      <label>Tiefe (cm)<input name="height" type="number" min="30" step="any" required></label>
+      <label class="span-all">Richtung<select name="rotation"></select></label>
+      <p id="new-table-width-hint" class="hint span-all">Mindestens 46 cm für einen Platz, 92 cm für zwei Plätze.</p>
+      <div class="actions span-all"><button type="submit">Hinzufügen</button></div>
+      <p class="status form-feedback span-all" role="status"></p>
+    </form>
+  </dialog>
 
-      <dialog id="pair-dialog" aria-labelledby="pair-title">
-        <div class="dialog-header">
-          <h2 id="pair-title">Wunsch- und Vetopaare</h2>
-          <form method="dialog"><button class="secondary">Schließen</button></form>
+  <dialog id="students-dialog" class="screen-only" aria-labelledby="students-title">
+    <div class="dialog-header">
+      <h2 id="students-title">Schüler verwalten</h2>
+      <form method="dialog"><button type="submit" class="secondary">Schließen</button></form>
+    </div>
+    <div class="student-dialog-content">
+      <fieldset>
+        <legend>Klassenliste</legend>
+        <form id="class-form">
+          <label for="class-name">Klassenname</label>
+          <div class="inline-form">
+            <input id="class-name" type="text" maxlength="120" required>
+            <button type="submit" class="secondary">Ändern</button>
+          </div>
+          <p class="status form-feedback" role="status"></p>
+        </form>
+        <ul id="student-list" class="student-list"></ul>
+        <div class="actions student-actions">
+          <button id="clear-class" type="button" class="secondary" disabled>Alle Schüler löschen</button>
         </div>
+        <p id="class-feedback" class="status form-feedback" role="status"></p>
+        <form id="add-student-form" class="add-student-form">
+          <label for="student-name">Name hinzufügen</label>
+          <div class="inline-form">
+            <input id="student-name" type="text" placeholder="Vor- und Nachname" required maxlength="120">
+            <button type="submit">Hinzufügen</button>
+          </div>
+          <p class="status form-feedback" role="status"></p>
+        </form>
+        <div class="add-student-form">
+          <label for="excelFile">Schüler aus Excel hinzufügen</label>
+          <input id="excelFile" type="file" accept=".xlsx" aria-describedby="excel-help">
+          <p id="excel-help" class="hint">Erste Zeile der .xlsx-Datei: Vorname und Name oder Nachname.</p>
+          <p id="excel-feedback" class="status form-feedback" role="status"></p>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Wunsch- und Vetopaare</legend>
         <p class="hint">Als Nachbarn gelten zwei Personen am selben Tisch. Vetos sind verbindlich, Wünsche werden möglichst erfüllt.</p>
         <p id="pair-warning" class="error" hidden></p>
         <form id="pair-form" class="form-grid">
@@ -151,40 +198,24 @@
           <p id="pair-feedback" class="status form-feedback span-all" role="status"></p>
         </form>
         <ul id="pair-list" class="pair-list"></ul>
-      </dialog>
-
-      <dialog id="files-dialog" aria-labelledby="files-title">
-        <div class="dialog-header">
-          <h2 id="files-title">Speichern und Dateien</h2>
-          <form method="dialog"><button class="secondary">Schließen</button></form>
-        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Klassenliste verwalten</legend>
         <p class="hint">Der aktuelle Sitzplan wird automatisch in diesem Browser gespeichert.
           Laden und Importieren setzen die Sitzzuordnung zurück.</p>
-        <p id="files-feedback" class="status form-feedback" role="status"></p>
-        <fieldset>
-          <legend>Klassenlisten</legend>
-          <label>Gespeicherte Klassenliste<select id="saved-class"></select></label>
-          <div class="actions">
-            <button id="save-class" type="button" class="secondary">Speichern</button>
-            <button id="load-class" type="button" class="secondary">Laden</button>
-            <button id="new-class" type="button" class="secondary">Neue Klasse</button>
-            <button id="export-class" type="button" class="secondary">JSON exportieren</button>
-          </div>
-          <label>Klassenliste importieren<input id="import-class" type="file" accept=".json,application/json"></label>
-        </fieldset>
-        <fieldset>
-          <legend>Räume</legend>
-          <label>Gespeicherter Raum<select id="saved-room"></select></label>
-          <div class="actions">
-            <button id="save-room" type="button" class="secondary">Speichern</button>
-            <button id="load-room" type="button" class="secondary">Laden</button>
-            <button id="export-room" type="button" class="secondary">JSON exportieren</button>
-          </div>
-          <label>Raum importieren<input id="import-room" type="file" accept=".json,application/json"></label>
-        </fieldset>
-      </dialog>
-    </aside>
-  </main>
+        <label>Gespeicherte Klassenliste<select id="saved-class"></select></label>
+        <div class="actions">
+          <button id="save-class" type="button" class="secondary">Speichern</button>
+          <button id="load-class" type="button" class="secondary">Laden</button>
+          <button id="new-class" type="button" class="secondary">Neue Klasse</button>
+          <button id="export-class" type="button" class="secondary">JSON exportieren</button>
+        </div>
+        <label>Klassenliste importieren<input id="import-class" type="file" accept=".json,application/json"></label>
+        <p id="saved-class-feedback" class="status form-feedback" role="status"></p>
+      </fieldset>
+    </div>
+  </dialog>
+
   <datalist id="student-options"></datalist>
 </body>
 </html>

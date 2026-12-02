@@ -12,16 +12,15 @@
         -webkit-print-color-adjust: exact;
     }
 
-    .site-header {
-        border: none;
-        padding: 0 0 4mm;
+    body {
+        display: block;
+        height: auto;
+        overflow: visible;
     }
 
     .header-actions,
-    .sidebar,
     .status,
-    .screen-only,
-    .workspace > h2 {
+    .screen-only {
         display: none !important;
     }
 
@@ -34,15 +33,27 @@
         padding: 0;
     }
 
-    .workspace {
+    .workspace,
+    .editor-sidebar {
+        display: block;
         border: 0;
         padding: 0;
+    }
+
+    .editor-sidebar,
+    .sidebar-footer {
+        overflow: visible;
+    }
+
+    .sidebar-footer {
+        max-height: none;
+        border: 0;
+        padding: 0 0 4mm;
     }
 
     #room-svg {
         width: 100%;
         height: 114mm;
-        max-height: none;
         background: white;
         break-inside: avoid;
     }

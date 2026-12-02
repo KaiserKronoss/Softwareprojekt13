@@ -87,6 +87,7 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
 export function connectRoomEditor(svg, { getRoom, selectTable, selectSeat, moveTable, rotateSelectedTable }) {
   // Beim Ziehen bleibt der beim Antippen erfasste Abstand zur Tischecke erhalten.
   let tableMoving;
+  let pressedOnBackground = false;
   let lastWheelTime = -Infinity;
 
   function roomPoint(event) {
@@ -95,8 +96,10 @@ export function connectRoomEditor(svg, { getRoom, selectTable, selectSeat, moveT
   }
 
   svg.addEventListener("pointerdown", event => {
+    if (tableMoving || event.button !== 0) return;
     const group = event.target.closest("[data-table-id]");
-    if (tableMoving || event.button !== 0 || !group || event.target.closest("[data-seat-id]")) return;
+    pressedOnBackground = !group;
+    if (!group || event.target.closest("[data-seat-id]")) return;
     const table = getRoom().tables.find(item => item.id === group.dataset.tableId);
     const { x, y } = roomPoint(event);
     tableMoving = {
@@ -160,8 +163,12 @@ export function connectRoomEditor(svg, { getRoom, selectTable, selectSeat, moveT
   }, { passive: false });
 
   svg.addEventListener("click", event => {
+    // Nach dem Ziehen kann durch Pointer Capture das SVG das Klickziel sein.
+    const clickedBackground = pressedOnBackground && !event.target.closest("[data-table-id]");
+    pressedOnBackground = false;
     const seat = event.target.closest("[data-seat-id]");
     if (seat) selectSeat(seat.dataset.seatId);
+    else if (clickedBackground) selectTable("");
   });
   svg.addEventListener("keydown", event => {
     const seat = event.target.closest("[data-seat-id]");
