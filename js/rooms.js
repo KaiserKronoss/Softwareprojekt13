@@ -220,19 +220,91 @@ function rowLayout(columnGap) {
   ).flat();
 }
 
+// function groupLayout() {
+//   const { width, height } = DEFAULT_TABLE;
+//   const groupPitchX = width + height + CHAIR_DEPTH + 45;
+//   const groupPitchY = 2 * (height + CHAIR_DEPTH) + 125;
+//   return [3, 2].flatMap((groups, row) => Array.from({ length: groups }, (_, column) => {
+//     const x = (column - (groups - 1) / 2) * groupPitchX;
+//     const y = row * groupPitchY;
+//     return [
+//       layoutTable(x, y, 180),
+//       layoutTable(x, y + height),
+//       layoutTable(x + width, y + height - width / 2, 270)
+//     ];
+//   }).flat());
+// }
+
 function groupLayout() {
   const { width, height } = DEFAULT_TABLE;
+
   const groupPitchX = width + height + CHAIR_DEPTH + 45;
   const groupPitchY = 2 * (height + CHAIR_DEPTH) + 125;
-  return [3, 2].flatMap((groups, row) => Array.from({ length: groups }, (_, column) => {
-    const x = (column - (groups - 1) / 2) * groupPitchX;
-    const y = row * groupPitchY;
-    return [
-      layoutTable(x, y, 180),
-      layoutTable(x, y + height),
-      layoutTable(x + width, y + height - width / 2, 270)
-    ];
-  }).flat());
+
+  return [3, 2].flatMap((groups, row) =>
+    Array.from({ length: groups }, (_, column) => {
+      const x = (column - (groups - 1) / 2) * groupPitchX;
+      const y = row * groupPitchY;
+
+      const tables = [
+        { x, y, rotation: 180 },
+        { x, y: y + height, rotation: 0 },
+        {
+          x: x + width,
+          y: y + height - width / 2,
+          rotation: 270
+        }
+      ];
+
+      // Tatsächliche Abmessungen abhängig von der Drehung
+      const getSize = rotation =>
+        Math.abs(rotation % 180) === 90
+          ? { width: height, height: width }
+          : { width, height };
+
+      // Begrenzungsrahmen der gesamten Gruppe
+      const bounds = tables.map(table => {
+        const size = getSize(table.rotation);
+        return {
+          left: table.x,
+          right: table.x + size.width,
+          top: table.y,
+          bottom: table.y + size.height
+        };
+      });
+
+      const centerX =
+        (Math.min(...bounds.map(b => b.left)) +
+         Math.max(...bounds.map(b => b.right))) / 2;
+
+      const centerY =
+        (Math.min(...bounds.map(b => b.top)) +
+         Math.max(...bounds.map(b => b.bottom))) / 2;
+
+      // Gesamte Gruppe 90° im Uhrzeigersinn drehen
+      return tables.map(table => {
+        const oldSize = getSize(table.rotation);
+
+        const cx = table.x + oldSize.width / 2;
+        const cy = table.y + oldSize.height / 2;
+
+        const dx = cx - centerX;
+        const dy = cy - centerY;
+
+        const rotatedX = centerX - dy;
+        const rotatedY = centerY + dx;
+
+        const rotation = (table.rotation + 90) % 360;
+        const newSize = getSize(rotation);
+
+        return layoutTable(
+          rotatedX - newSize.width / 2,
+          rotatedY - newSize.height / 2,
+          rotation
+        );
+      });
+    }).flat()
+  );
 }
 
 function eLayout() {
