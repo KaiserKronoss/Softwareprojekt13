@@ -20,6 +20,22 @@ const pairStudents = [element("pair-first"), element("pair-second")];
 const tableForm = element("table-form");
 const newTableForm = element("new-table-form");
 let savedTableFields;
+const undoStack = [];
+
+function saveHistory() {
+  undoStack.push(structuredClone(state));
+}
+
+function undo() {
+  if (undoStack.length === 0) return;
+
+  const previousState = undoStack.pop();
+
+  Object.assign(state, previousState);
+
+  render();
+  saveWorkspace(state, library);
+}
 
 function showStatus(message, isError, feedback) {
   feedback.textContent = message;
@@ -142,6 +158,8 @@ function updateLoadButtons() {
 
 function perform(action, feedback) {
   try {
+    saveHistory();
+
     const message = action();
     render();
     try {
@@ -156,6 +174,8 @@ function perform(action, feedback) {
     showStatus(error.message, true, feedback);
   }
 }
+
+element("undo-btn").addEventListener("click", undo);
 
 function syncRoomForm() {
   element("room-name").value = state.room.name;
