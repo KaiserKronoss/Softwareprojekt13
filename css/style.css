@@ -139,12 +139,13 @@ button:hover {
 }
 
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+.student-list:focus-visible {
     outline: 3px solid var(--brand-green);
     outline-offset: 2px;
 }
 
-button.secondary:not(#shuffle-btn),
+button.secondary:not(#shuffle-btn, [role="tab"][aria-selected="true"]),
 #print-btn {
     --button-background: var(--secondary-background);
     --button-hover: var(--secondary-hover);
@@ -186,7 +187,7 @@ button.secondary:not(#shuffle-btn),
     padding: 18px;
 }
 
-.sidebar-content > #add-tables {
+.sidebar-content > #add-object {
     margin-bottom: 12px;
 }
 
@@ -206,32 +207,35 @@ button.secondary:not(#shuffle-btn),
 
 .student-list {
     list-style: none;
-    margin: 17px 0;
+    margin: 0;
     padding: 0;
     display: grid;
+    align-content: start;
     gap: 7px;
+    min-height: 12rem;
+    max-height: 16rem;
+    overflow-y: auto;
 }
 
 .student-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
     background: var(--muted-background);
     border: 1px solid var(--panel-border);
     border-radius: 6px;
-    padding: 8px 10px;
+    padding: 4px 6px 4px 10px;
+    overflow-wrap: anywhere;
 }
 
-.add-student-form {
-    margin-top: 18px;
-}
+.row-remove {
+    --button-background: transparent;
+    --button-hover: var(--secondary-hover);
+    --button-text-color: var(--text-color);
 
-.add-student-form label {
-    font-weight: bold;
-    display: block;
-    margin-bottom: 7px;
-}
-
-.inline-form {
-    display: flex;
-    gap: 6px;
+    flex-shrink: 0;
+    padding: 4px 10px;
 }
 
 input {
@@ -292,8 +296,7 @@ label {
 }
 
 label > input,
-label > select,
-label + .inline-form {
+label > select {
     margin-top: 4px;
 }
 
@@ -336,15 +339,6 @@ button:disabled:hover {
     flex-wrap: wrap;
 }
 
-#layout-select {
-    width: auto;
-    max-width: 100%;
-}
-
-.student-actions {
-    margin-top: 12px;
-}
-
 .span-all {
     grid-column: 1 / -1;
 }
@@ -370,11 +364,7 @@ fieldset > .actions {
     margin: 0;
 }
 
-.sidebar-content:has(#table-fields:not([hidden])) > .selection-hint {
-    display: none;
-}
-
-#table-panel:has(#table-fields[hidden]) > #table-title {
+.sidebar-content:has(#table-title:not([hidden]), #room-object-panel:not([hidden]), #object-placement:not([hidden])) > .selection-hint {
     display: none;
 }
 
@@ -416,6 +406,52 @@ dialog::backdrop {
     margin: 0;
 }
 
+.dialog-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--panel-border);
+}
+
+.dialog-tabs button {
+    padding: 7px 10px;
+}
+
+.dialog-workflow {
+    display: grid;
+    gap: 12px;
+}
+
+.dialog-workflow p {
+    margin: 0;
+}
+
+.dialog-workflow-submit {
+    justify-self: end;
+}
+
+.dialog-choice {
+    padding: 0;
+    background: transparent;
+    border: 0;
+}
+
+.dialog-choice legend {
+    padding: 0;
+    margin-bottom: 6px;
+}
+
+.dialog-choice .check-label + .check-label {
+    margin-top: 4px;
+}
+
+.dialog-choice input[type="radio"] {
+    width: auto;
+    margin: 0;
+}
+
 #students-dialog {
     width: min(760px, calc(100% - 24px));
     padding: 0;
@@ -430,6 +466,12 @@ dialog::backdrop {
     flex-shrink: 0;
     margin: 0;
     padding: 14px 18px;
+}
+
+#students-dialog > .dialog-tabs {
+    flex-shrink: 0;
+    margin: 0;
+    padding: 0 18px 12px;
     border-bottom: 1px solid var(--panel-border);
 }
 
@@ -451,52 +493,53 @@ input[type="checkbox"] {
     gap: 6px;
 }
 
-.inline-form button {
-    flex: 0 0 auto;
-}
-
 #pair-warning {
     font-weight: bold;
 }
 
-.student-list:empty,
-.pair-list:empty {
-    display: none;
+.pair-table {
+    width: 100%;
+    margin-top: 20px;
+    table-layout: fixed;
+    border-collapse: collapse;
+    text-align: left;
 }
 
-.pair-list {
-    list-style: none;
-    padding: 0;
-    margin: 10px 0 0;
-}
-
-.student-list li,
-.pair-list li {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
+.pair-table th,
+.pair-table td {
+    padding: 7px 8px;
+    border-bottom: 1px solid var(--panel-border);
     overflow-wrap: anywhere;
-    padding: 4px 6px 4px 10px;
 }
 
-.pair-list li {
-    padding-left: 0;
+.pair-table thead {
+    background: var(--muted-background);
+}
+
+.pair-table th:not(:first-child) {
+    width: 5rem;
+}
+
+.pair-table th:last-child {
+    width: 6rem;
+    white-space: nowrap;
+}
+
+.pair-table th:last-child,
+.pair-table td:last-child {
+    text-align: center;
+}
+
+.pair-table .error {
+    font-weight: bold;
+}
+
+.student-list:empty {
+    display: none;
 }
 
 .unseated {
     color: var(--muted-text-color);
-}
-
-.remove-button {
-    padding: 2px 10px;
-    background: transparent;
-    color: var(--text-color);
-    font-size: 1.2rem;
-}
-
-.remove-button:hover {
-    background: var(--secondary-hover);
 }
 
 @media (max-width: 820px) {

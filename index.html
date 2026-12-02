@@ -28,19 +28,23 @@
     <button type="button" class="secondary" data-dialog="students-dialog" aria-haspopup="dialog" aria-controls="students-dialog">Schüler verwalten</button>
     <div class="header-actions">
       <button id="undo-btn" type="button" class="secondary">Rückgängig</button>
-      <button id="shuffle-btn" type="button" class="secondary">Zufällig verteilen</button>
+      <button id="shuffle-btn" type="button" class="secondary">Schüler zufällig verteilen</button>
       <button id="print-btn" type="button">Drucken / PDF</button>
       <p id="shuffle-feedback" class="status" role="status"></p>
     </div>
   </nav>
 
   <main class="app-layout">
-    <aside class="editor-sidebar screen-only" aria-label="Tische und Sitzplätze bearbeiten">
+    <aside class="editor-sidebar screen-only" aria-label="Raumobjekte und Sitzplätze bearbeiten">
       <div class="sidebar-content">
-        <p class="hint selection-hint">Wähle einen Tisch oder Sitzplatz aus, um ihn zu bearbeiten.</p>
-        <button id="add-tables" type="button" class="secondary" data-dialog="new-table-dialog" aria-haspopup="dialog" aria-controls="new-table-dialog">Neuer Tisch</button>
+        <p class="hint selection-hint">Wähle etwas aus, oder:</p>
+        <button id="add-object" type="button" class="secondary" data-dialog="new-object-dialog" aria-haspopup="dialog" aria-controls="new-object-dialog">Objekt hinzufügen</button>
+        <div id="object-placement" hidden>
+          <p class="hint" role="status">Klicke in den Raumplan, um die Tafel zu platzieren.</p>
+          <button id="cancel-object-placement" type="button" class="secondary">Abbrechen</button>
+        </div>
         <section id="table-panel" aria-labelledby="table-title">
-          <h2 id="table-title" tabindex="-1">Tisch bearbeiten</h2>
+          <h2 id="table-title" tabindex="-1" hidden>Tisch bearbeiten</h2>
           <form id="table-form" class="form-grid">
             <fieldset id="table-fields" class="form-grid span-all" hidden disabled>
               <legend class="visually-hidden">Tischeigenschaften</legend>
@@ -49,12 +53,26 @@
               <label>Plätze<select id="table-seats" name="seatCount"><option value="2">2 Plätze</option><option value="1">1 Platz</option></select></label>
               <label>Richtung<select id="table-direction" name="rotation"></select></label>
               <p id="table-width-hint" class="hint span-all">Mindestens 46 cm für einen Platz, 92 cm für zwei Plätze.</p>
+              <p id="table-placement-feedback" class="status span-all" role="status" hidden></p>
               <div class="actions span-all">
-                <button type="submit">Tisch ändern</button>
+                <button id="update-table" type="submit" aria-describedby="table-placement-feedback">Tisch ändern</button>
                 <button id="remove-table" type="button" class="secondary">Tisch entfernen</button>
               </div>
             </fieldset>
             <p id="table-feedback" class="status form-feedback span-all" role="status"></p>
+          </form>
+        </section>
+
+        <section id="room-object-panel" aria-labelledby="room-object-title" hidden>
+          <h2 id="room-object-title">Tafel bearbeiten</h2>
+          <form id="room-object-form" class="form-grid">
+            <label>Breite (cm)<input id="room-object-width" type="number" min="1" step="any" required></label>
+            <label>Tiefe (cm)<input id="room-object-height" type="number" min="1" step="any" required></label>
+            <div class="actions span-all">
+              <button type="submit">Maße übernehmen</button>
+              <button id="remove-room-object" type="button" class="secondary">Tafel entfernen</button>
+            </div>
+            <p id="room-object-feedback" class="status form-feedback span-all" role="status"></p>
           </form>
         </section>
 
@@ -82,137 +100,204 @@
 
     <section class="workspace" aria-label="Raumansicht">
       <img class="print-logo print-only" src="./assets/logolightmode.png" alt="SekiMix" width="48" height="48">
-      <svg id="room-svg" role="group" aria-label="Raumansicht mit Tischen und Sitzplätzen"></svg>
+      <svg id="room-svg" role="group" aria-label="Raumansicht mit Tischen, Sitzplätzen und Raumobjekten"></svg>
+      <p id="move-feedback" class="move-feedback status form-feedback screen-only" role="status"></p>
     </section>
   </main>
 
   <dialog id="room-dialog" class="screen-only" aria-labelledby="room-settings-title">
     <div class="dialog-header">
       <h2 id="room-settings-title">Raum verwalten</h2>
-      <form method="dialog"><button type="submit" class="secondary">Schließen</button></form>
+      <form method="dialog"><button type="submit" class="secondary" aria-label="Schließen">&times;</button></form>
     </div>
-    <fieldset>
-      <legend>Raumeinstellungen</legend>
-      <form id="room-form" class="form-grid">
-          <label>Breite (cm)<input id="room-width" type="number" min="100" max="5000" step="any" required></label>
-          <label>Tiefe (cm)<input id="room-height" type="number" min="100" max="5000" step="any" required></label>
-          <label>Raumname<input id="room-name" maxlength="120" required></label>
-        <div class="actions"><button type="submit" class="secondary">Einstellungen anwenden</button></div>
-        <p class="status form-feedback span-all" role="status"></p>
+    <div class="dialog-tabs" role="tablist" aria-label="Raum verwalten">
+      <button id="room-data-tab" type="button" class="secondary" role="tab" aria-controls="room-data-panel" aria-selected="true">Raumdaten</button>
+      <button id="room-layout-tab" type="button" class="secondary" role="tab" aria-controls="room-layout-panel" aria-selected="false" tabindex="-1">Raumvorlagen</button>
+      <button id="room-load-tab" type="button" class="secondary" role="tab" aria-controls="room-load-panel" aria-selected="false" tabindex="-1">Raum laden</button>
+      <button id="room-save-tab" type="button" class="secondary" role="tab" aria-controls="room-save-panel" aria-selected="false" tabindex="-1">Raum speichern</button>
+    </div>
+
+    <section id="room-data-panel" role="tabpanel" aria-labelledby="room-data-tab">
+      <form id="room-form" class="dialog-workflow">
+        <label>Raumname<input id="room-name" maxlength="120" required></label>
+        <label>Breite (cm)<input id="room-width" type="number" min="100" max="5000" step="any" required></label>
+        <label>Tiefe (cm)<input id="room-height" type="number" min="100" max="5000" step="any" required></label>
+        <p class="status form-feedback" role="status"></p>
+        <button type="submit" class="dialog-workflow-submit">Raumdaten übernehmen</button>
       </form>
-    </fieldset>
-    <fieldset>
-      <legend>Vorlagen</legend>
-      <form id="layout-form">
-        <div class="actions">
-          <select id="layout-select" aria-label="Tischanordnung">
+    </section>
+
+    <section id="room-layout-panel" role="tabpanel" aria-labelledby="room-layout-tab" hidden>
+      <form id="layout-form" class="dialog-workflow">
+        <label>Raummaße
+          <select id="room-size-preset">
+            <option value="">Aktuelle Raummaße beibehalten</option>
+            <option value="675x840">B-Trakt · 6,75 × 8,4 m</option>
+            <option value="700x800">H-Trakt · 7 × 8 m</option>
+            <option value="800x650">Multispace · 8 × 6,5 m</option>
+            <option value="670x950">Kunst · 6,7 × 9,5 m</option>
+            <option value="800x950">D-Trakt · 8 × 9,5 m</option>
+            <option value="900x600">E-Trakt · 9 × 6 m</option>
+          </select>
+        </label>
+        <label>Tischanordnung
+          <select id="layout-select">
+            <option value="">Aktuelle Tischanordnung beibehalten</option>
             <option value="rows">Reihen · 30 Plätze</option>
             <option value="groups">Gruppen · 30 Plätze</option>
             <option value="exam">Klausur · 30 Plätze</option>
             <option value="e">E-Form · 32 Plätze</option>
+            <option value="empty">Leerer Raum</option>
           </select>
-          <button type="submit" class="secondary">Vorlage anwenden</button>
-          <button id="clear-room" type="button" class="secondary">Raum leeren</button>
-        </div>
+        </label>
         <p id="layout-feedback" class="status form-feedback" role="status"></p>
+        <button id="apply-layout" type="submit" class="dialog-workflow-submit" disabled>Vorlagen übernehmen</button>
       </form>
-    </fieldset>
-    <fieldset>
-      <legend>Speichern, Import und Export</legend>
-      <p class="hint">Laden und Importieren setzen die Sitzzuordnung zurück.</p>
-      <button id="save-room" type="button" class="secondary">Raum im Browser speichern</button>
-      <button id="export-room" type="button" class="secondary">JSON exportieren</button>
-      <label>Raum-JSON importieren<input id="import-room" type="file" accept=".json,application/json"></label>
-      <p id="saved-room-feedback" class="status form-feedback" role="status"></p>
-      <label for="saved-room">Raum aus dem Browser laden</label>
-      <div class="actions">
-        <select id="saved-room"></select>
-        <button id="load-room" type="button" class="secondary">Laden</button>
-      </div>
-    </fieldset>
+    </section>
+
+    <section id="room-load-panel" role="tabpanel" aria-labelledby="room-load-tab" hidden>
+      <form id="load-room-form" class="dialog-workflow">
+        <fieldset id="room-load-source" class="dialog-choice">
+          <legend>Woher möchtest du den Raum laden?</legend>
+          <label class="check-label"><input type="radio" name="source" value="browser" checked> Aus dem Browser</label>
+          <label class="check-label"><input type="radio" name="source" value="file"> Aus einer JSON-Datei</label>
+        </fieldset>
+        <label id="load-room-browser-field">Gespeicherter Raum<select id="saved-room"></select></label>
+        <label id="load-room-file-field" hidden>Raumdatei<input id="import-room" type="file" accept=".json,application/json"></label>
+        <p class="hint" id="load-room-hint">Beim Laden wird die Sitzzuordnung zurückgesetzt.</p>
+        <p id="load-room-feedback" class="status form-feedback" role="status"></p>
+        <button id="load-room" type="submit" class="dialog-workflow-submit" aria-describedby="load-room-hint">Raum laden</button>
+      </form>
+    </section>
+
+    <section id="room-save-panel" role="tabpanel" aria-labelledby="room-save-tab" hidden>
+      <form id="save-room-form" class="dialog-workflow">
+        <fieldset class="dialog-choice">
+          <legend>Wo möchtest du den Raum speichern?</legend>
+          <label class="check-label"><input type="radio" name="destination" value="browser" checked> Im Browser</label>
+          <label class="check-label"><input type="radio" name="destination" value="file"> Als JSON-Datei</label>
+        </fieldset>
+        <p id="save-room-feedback" class="status form-feedback" role="status"></p>
+        <button id="save-room" type="submit" class="dialog-workflow-submit">Raum speichern</button>
+      </form>
+    </section>
   </dialog>
 
-  <dialog id="new-table-dialog" class="screen-only" aria-labelledby="new-table-title">
+  <dialog id="new-object-dialog" class="screen-only" aria-labelledby="new-object-title">
     <div class="dialog-header">
-      <h2 id="new-table-title">Neuer Tisch</h2>
-      <form method="dialog"><button type="submit" class="secondary">Schließen</button></form>
+      <h2 id="new-object-title">Objekt hinzufügen</h2>
+      <form method="dialog"><button type="submit" class="secondary" aria-label="Schließen">&times;</button></form>
     </div>
-    <form id="new-table-form" class="form-grid">
-      <label>Anzahl Tische<input id="table-quantity" type="number" value="1" min="1" step="1" required autofocus></label>
-      <label>Plätze pro Tisch<select name="seatCount"><option value="2">2 Plätze</option><option value="1">1 Platz</option></select></label>
-      <label>Breite (cm)<input name="width" type="number" min="46" step="any" aria-describedby="new-table-width-hint" required></label>
-      <label>Tiefe (cm)<input name="height" type="number" min="30" step="any" required></label>
-      <label class="span-all">Richtung<select name="rotation"></select></label>
-      <p id="new-table-width-hint" class="hint span-all">Mindestens 46 cm für einen Platz, 92 cm für zwei Plätze.</p>
-      <div class="actions span-all"><button type="submit">Hinzufügen</button></div>
-      <p class="status form-feedback span-all" role="status"></p>
-    </form>
+    <div class="dialog-tabs" role="tablist" aria-label="Objekttyp">
+      <button id="new-table-tab" type="button" class="secondary" role="tab" aria-controls="new-table-panel" aria-selected="true">Tisch</button>
+      <button id="new-board-tab" type="button" class="secondary" role="tab" aria-controls="new-board-panel" aria-selected="false" tabindex="-1">Tafel</button>
+    </div>
+    <section id="new-table-panel" role="tabpanel" aria-labelledby="new-table-tab">
+      <form id="new-table-form" class="form-grid">
+        <label>Anzahl Tische<input id="table-quantity" type="number" value="1" min="1" step="1" required autofocus></label>
+        <label>Plätze pro Tisch<select name="seatCount"><option value="2">2 Plätze</option><option value="1">1 Platz</option></select></label>
+        <label>Breite (cm)<input name="width" type="number" min="46" step="any" aria-describedby="new-table-width-hint" required></label>
+        <label>Tiefe (cm)<input name="height" type="number" min="30" step="any" required></label>
+        <label class="span-all">Richtung<select name="rotation"></select></label>
+        <p id="new-table-width-hint" class="hint span-all">Mindestens 46 cm für einen Platz, 92 cm für zwei Plätze.</p>
+        <div class="actions span-all"><button type="submit">Hinzufügen</button></div>
+        <p class="status form-feedback span-all" role="status"></p>
+      </form>
+    </section>
+    <section id="new-board-panel" class="dialog-workflow" role="tabpanel" aria-labelledby="new-board-tab" hidden>
+      <p class="hint">Die Position der Tafel wählst du anschließend im Raumplan.</p>
+      <button id="add-board" type="button" class="dialog-workflow-submit">Tafel platzieren</button>
+    </section>
   </dialog>
 
   <dialog id="students-dialog" class="screen-only" aria-labelledby="students-title">
     <div class="dialog-header">
       <h2 id="students-title">Schüler verwalten</h2>
-      <form method="dialog"><button type="submit" class="secondary">Schließen</button></form>
+      <form method="dialog"><button type="submit" class="secondary" aria-label="Schließen">&times;</button></form>
+    </div>
+    <div class="dialog-tabs" role="tablist" aria-label="Schüler verwalten">
+      <button id="student-list-tab" type="button" class="secondary" role="tab" aria-controls="student-list-panel" aria-selected="true">Schülerliste</button>
+      <button id="student-pairs-tab" type="button" class="secondary" role="tab" aria-controls="student-pairs-panel" aria-selected="false" tabindex="-1">Wunsch- und Vetopaare</button>
+      <button id="class-storage-tab" type="button" class="secondary" role="tab" aria-controls="class-storage-panel" aria-selected="false" tabindex="-1">Klasse speichern/laden</button>
     </div>
     <div class="student-dialog-content">
-      <fieldset>
-        <legend>Klassenliste</legend>
-        <form id="class-form">
-          <label for="class-name">Klassenname</label>
-          <div class="inline-form">
-            <input id="class-name" type="text" maxlength="120" required>
-            <button type="submit" class="secondary">Ändern</button>
-          </div>
-          <p class="status form-feedback" role="status"></p>
-        </form>
-        <ul id="student-list" class="student-list"></ul>
-        <div class="actions student-actions">
+      <section id="student-list-panel" class="dialog-workflow" role="tabpanel" aria-labelledby="student-list-tab">
+        <ul id="student-list" class="student-list" role="list" aria-label="Schülerliste" tabindex="0"></ul>
+        <div class="actions">
           <button id="clear-class" type="button" class="secondary" disabled>Alle Schüler löschen</button>
         </div>
         <p id="class-feedback" class="status form-feedback" role="status"></p>
-        <form id="add-student-form" class="add-student-form">
-          <label for="student-name">Name hinzufügen</label>
-          <div class="inline-form">
-            <input id="student-name" type="text" placeholder="Vor- und Nachname" required maxlength="120">
-            <button type="submit">Hinzufügen</button>
-          </div>
+        <label>Aktion
+          <select id="student-list-action">
+            <option value="add">Schüler hinzufügen</option>
+            <option value="excel">Excel-Datei importieren</option>
+            <option value="rename">Klassennamen ändern</option>
+          </select>
+        </label>
+        <form id="add-student-form" class="dialog-workflow" data-student-action="add">
+          <label>Vor- und Nachname<input id="student-name" type="text" required maxlength="120"></label>
           <p class="status form-feedback" role="status"></p>
+          <button type="submit" class="dialog-workflow-submit">Schüler hinzufügen</button>
         </form>
-        <div class="add-student-form">
-          <label for="excelFile">Schüler aus Excel hinzufügen</label>
-          <input id="excelFile" type="file" accept=".xlsx" aria-describedby="excel-help">
+        <form id="excel-student-form" class="dialog-workflow" data-student-action="excel" hidden>
+          <label>Excel-Datei<input id="excelFile" type="file" accept=".xlsx" aria-describedby="excel-help" required></label>
           <p id="excel-help" class="hint">Erste Zeile der .xlsx-Datei: Vorname und Name oder Nachname.</p>
           <p id="excel-feedback" class="status form-feedback" role="status"></p>
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend>Wunsch- und Vetopaare</legend>
-        <p class="hint">Als Nachbarn gelten zwei Personen am selben Tisch. Vetos sind verbindlich, Wünsche werden möglichst erfüllt.</p>
-        <p id="pair-warning" class="error" hidden></p>
-        <form id="pair-form" class="form-grid">
-          <label>Erste Person<input id="pair-first" list="student-options" placeholder="Name eingeben" autocomplete="off" required></label>
-          <label>Zweite Person<input id="pair-second" list="student-options" placeholder="Name eingeben" autocomplete="off" required></label>
-          <label>Regel<select id="pair-type">
+          <button id="excel-student-submit" type="submit" class="dialog-workflow-submit">Schüler importieren</button>
+        </form>
+        <form id="class-form" class="dialog-workflow" data-student-action="rename" hidden>
+          <label>Klassenname<input id="class-name" type="text" maxlength="120" required></label>
+          <p class="status form-feedback" role="status"></p>
+          <button type="submit" class="dialog-workflow-submit">Namen übernehmen</button>
+        </form>
+      </section>
+
+      <section id="student-pairs-panel" role="tabpanel" aria-labelledby="student-pairs-tab" hidden>
+        <form id="pair-form" class="dialog-workflow">
+          <label>Typ<select id="pair-type">
             <option value="wishPairs">Wunschpaar</option>
             <option value="vetoPairs">Vetopaar</option>
           </select></label>
-          <div class="actions"><button id="add-pair" type="submit" class="secondary">Hinzufügen</button></div>
-          <p id="pair-feedback" class="status form-feedback span-all" role="status"></p>
+          <label>Erste Person<input id="pair-first" list="student-options" placeholder="Name eingeben" autocomplete="off" required></label>
+          <label>Zweite Person<input id="pair-second" list="student-options" placeholder="Name eingeben" autocomplete="off" required></label>
+          <p id="pair-warning" class="error" role="status" hidden></p>
+          <p id="pair-feedback" class="status form-feedback" role="status"></p>
+          <button id="pair-submit" type="submit" class="dialog-workflow-submit">Regel hinzufügen</button>
         </form>
-        <ul id="pair-list" class="pair-list"></ul>
-      </fieldset>
-      <fieldset>
-        <legend>Klasse verwalten</legend>
-        <label>Gespeicherte Klasse<select id="saved-class"></select></label>
-        <div class="actions">
-          <button id="save-class" type="button" class="secondary">Speichern</button>
-          <button id="load-class" type="button" class="secondary">Laden</button>
-          <button id="new-class" type="button" class="secondary">Neue Klasse</button>
-          <button id="export-class" type="button" class="secondary">Klasse exportieren</button>
-        </div>
-        <label>Klasse importieren<input id="import-class" type="file" accept=".json,application/json"></label>
-        <p id="saved-class-feedback" class="status form-feedback" role="status"></p>
-      </fieldset>
+        <table id="pair-table" class="pair-table" hidden>
+          <caption class="visually-hidden">Vorhandene Wunsch- und Vetopaare</caption>
+          <thead>
+            <tr>
+              <th scope="col">Personen</th>
+              <th scope="col">Status</th>
+              <th scope="col">Löschen</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <section id="class-storage-panel" role="tabpanel" aria-labelledby="class-storage-tab" hidden>
+        <form id="class-storage-form" class="dialog-workflow">
+          <label>Aktion
+            <select id="class-storage-action">
+              <option value="save">Speichern</option>
+              <option value="load">Laden</option>
+              <option value="new">Neue Klasse</option>
+            </select>
+          </label>
+          <fieldset id="class-storage-method" class="dialog-choice">
+            <legend id="class-storage-method-title">Wo möchtest du die Klasse speichern?</legend>
+            <label class="check-label"><input type="radio" name="method" value="browser" checked> Browser</label>
+            <label class="check-label"><input type="radio" name="method" value="file"> JSON-Datei</label>
+          </fieldset>
+          <label id="load-class-browser-field" hidden>Gespeicherte Klasse<select id="saved-class"></select></label>
+          <label id="load-class-file-field" hidden>Klassendatei<input id="import-class" type="file" accept=".json,application/json"></label>
+          <p id="load-class-hint" class="hint" hidden>Beim Wechsel der Klasse wird die Sitzzuordnung zurückgesetzt.</p>
+          <p id="saved-class-feedback" class="status form-feedback" role="status"></p>
+          <button id="class-storage-submit" type="submit" class="dialog-workflow-submit">Klasse speichern</button>
+        </form>
+      </section>
     </div>
   </dialog>
 

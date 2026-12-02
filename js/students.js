@@ -11,7 +11,7 @@ export function renderStudents(listElement, students, assignments) {
     if (!seated.has(student.id)) name.classList.add("unseated");
     const remove = document.createElement("button");
     remove.type = "button";
-    remove.className = "remove-button";
+    remove.className = "row-remove";
     remove.dataset.studentId = student.id;
     remove.setAttribute("aria-label", `${student.name} entfernen`);
     remove.textContent = "×";

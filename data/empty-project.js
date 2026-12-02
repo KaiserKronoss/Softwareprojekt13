@@ -1,11 +1,16 @@
+import { defaultBoard } from "../js/rooms.js";
+
+const widthCm = 700;
+
 export const state = {
   className: "Neue Klasse",
   students: [],
   room: {
     name: "Neuer Raum",
-    widthCm: 700,
+    widthCm,
     heightCm: 900,
-    tables: []
+    tables: [],
+    objects: [defaultBoard(widthCm)]
   },
   assignments: {},
   fixedSeats: [],

@@ -1,3 +1,7 @@
+.workspace {
+    position: relative;
+}
+
 #room-svg {
     --table-stroke: #666;
     --chair-stroke: #525252;
@@ -7,8 +11,22 @@
     width: 100%;
     min-height: 0;
     border-radius: 6px;
+    cursor: crosshair;
+    -webkit-user-select: none;
     user-select: none;
     touch-action: pinch-zoom;
+}
+
+.move-feedback {
+    position: absolute;
+    inset: 12px auto auto 12px;
+    max-width: calc(100% - 24px);
+    margin: 0;
+    padding: 8px 10px;
+    background: var(--panel-background);
+    border: 1px solid var(--control-border);
+    border-radius: 6px;
+    pointer-events: none;
 }
 
 .room-border {
@@ -21,11 +39,38 @@
     fill: var(--brand-green);
 }
 
+.room-object-surface {
+    cursor: grab;
+}
+
+.dragging .room-object-surface {
+    cursor: grabbing;
+}
+
+.room-object-preview {
+    opacity: 0.65;
+    pointer-events: none;
+}
+
+@media screen {
+    .room-object.selected .room-object-surface {
+        stroke: var(--brand-green-dark);
+        stroke-width: 4;
+    }
+
+    .room-object.placement-conflict .room-object-surface {
+        stroke: var(--input-background);
+        stroke-width: 4;
+        stroke-dasharray: 8 4;
+    }
+}
+
 .board-label {
     fill: var(--input-background);
     text-anchor: middle;
     dominant-baseline: middle;
     font-weight: bold;
+    pointer-events: none;
 }
 
 .table-top {
@@ -62,6 +107,35 @@
     stroke-width: 4;
 }
 
+.table-selection-box {
+    fill: var(--brand-green);
+    fill-opacity: 0.14;
+    stroke: var(--brand-green);
+    stroke-width: 1.5;
+    stroke-dasharray: 5 3;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
+}
+
+.invalid-table-preview {
+    fill: none;
+    stroke: var(--text-color);
+    stroke-width: 4;
+    stroke-dasharray: 8 4;
+    pointer-events: none;
+}
+
+.dragging .placed-invalid-tables {
+    display: none;
+}
+
+@media screen {
+    #room-svg:not(.dragging) .placement-conflict .table-top,
+    #room-svg.dragging .invalid-drag-position .table-top {
+        stroke: none;
+    }
+}
+
 .seat {
     cursor: pointer;
 }
@@ -71,12 +145,7 @@
     stroke-width: 7;
 }
 
-.seat.selected .chair,
-.seat:focus-visible .chair {
+.seat.selected .chair {
     stroke: var(--text-color);
     stroke-width: 9;
-}
-
-.seat:focus-visible {
-    outline: none;
 }
