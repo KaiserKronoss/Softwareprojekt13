@@ -58,10 +58,14 @@
         break-inside: avoid;
     }
 
-    #room-svg .table-top,
-    #room-svg .chair {
+    #room-svg .table-top {
         stroke: #416f95;
         stroke-width: 2;
+    }
+
+    #room-svg .chair {
+        stroke: #416f95;
+        stroke-width: 6;
     }
 
     /* Die vollständigen Namen bleiben auch bei engen Tischanordnungen lesbar. */

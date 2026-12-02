@@ -33,23 +33,9 @@
 }
 
 .chair {
-    fill: #9ec1df;
     stroke: #416f95;
-    stroke-width: 2;
-}
-
-.chair-label {
-    fill: #20374e;
-    text-anchor: middle;
-    dominant-baseline: middle;
-    font-size: 10px;
-    font-weight: bold;
-    pointer-events: none;
-}
-
-.chair-number {
-    font-size: 9px;
-    font-weight: normal;
+    stroke-width: 6;
+    stroke-linecap: round;
 }
 
 /* Position und Drehung kommen aus dem SVG, Auswahlanzeigen aus diesen Klassen. */
@@ -65,7 +51,6 @@
     fill: #20374e;
     text-anchor: middle;
     dominant-baseline: middle;
-    font-size: 16px;
     font-weight: bold;
     pointer-events: none;
 }
@@ -80,15 +65,14 @@
 }
 
 .seat.fixed .chair {
-    fill: #c9e4d8;
     stroke: #2c5a59;
-    stroke-width: 3;
+    stroke-width: 7;
 }
 
 .seat.selected .chair,
 .seat:focus-visible .chair {
     stroke: #172433;
-    stroke-width: 4;
+    stroke-width: 9;
 }
 
 .seat:focus-visible {

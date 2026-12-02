@@ -2,6 +2,11 @@
 import { CHAIR_RADIUS, fitTablePosition } from "./rooms.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+const CHAIR_HALF_LENGTH = 16;
+const CHAIR_LINE_OFFSET_Y = -18;
+const NAME_FONT_SIZE = 12;
+const NAME_LINE_HEIGHT = 1.15;
+const NAME_PADDING = 4;
 
 function svgElement(tag, attributes = {}) {
   const element = document.createElementNS(SVG_NS, tag);
@@ -21,11 +26,56 @@ function tableTransform(table, x = table.x, y = table.y) {
   return `translate(${x} ${y}) rotate(${table.rotation}, ${table.width / 2}, ${table.height / 2})`;
 }
 
+function fitSeatName(name, width, height, measure) {
+  const words = name.trim().split(/\s+/);
+  const availableWidth = width - 2 * NAME_PADDING;
+  const availableHeight = height - 2 * NAME_PADDING;
+
+  function sizeFor(lines) {
+    const widestLine = Math.max(...lines.map(line => measure.measureText(line).width));
+    return Math.min(NAME_FONT_SIZE, NAME_FONT_SIZE * availableWidth / widestLine,
+      availableHeight / (lines.length * NAME_LINE_HEIGHT));
+  }
+
+  let lines = [words.join(" ")];
+  let fontSize = sizeFor(lines);
+  for (let split = 1; split < words.length && fontSize < NAME_FONT_SIZE; split++) {
+    const candidate = [words.slice(0, split).join(" "), words.slice(split).join(" ")];
+    const candidateSize = sizeFor(candidate);
+    if (candidateSize > fontSize) {
+      lines = candidate;
+      fontSize = candidateSize;
+    }
+  }
+  return { lines, fontSize };
+}
+
+function addSeatName(group, table, seatIndex, name, measure) {
+  const seatWidth = table.width / table.seats.length;
+  const centerX = (seatIndex + 0.5) * seatWidth;
+  const centerY = table.height / 2;
+  const quarterTurn = table.rotation % 180 !== 0;
+  const width = quarterTurn ? table.height : seatWidth;
+  const height = quarterTurn ? seatWidth : table.height;
+  const { lines, fontSize } = fitSeatName(name, width, height, measure);
+  const transform = `rotate(${-table.rotation}, ${centerX}, ${centerY})`;
+  const lineHeight = fontSize * NAME_LINE_HEIGHT;
+  const firstLineY = centerY - (lines.length - 1) * lineHeight / 2;
+  lines.forEach((line, index) => {
+    addText(group, line, {
+      x: centerX, y: firstLineY + index * lineHeight, transform,
+      class: "table-label", "font-size": fontSize, "aria-hidden": true
+    });
+  });
+}
+
 export function renderRoom(svg, room, students, assignments = {}, selection = {}) {
   const focusedSeat = document.activeElement?.dataset.seatId;
   svg.replaceChildren();
   svg.setAttribute("viewBox", `0 0 ${room.widthCm} ${room.heightCm}`);
   const studentsById = new Map(students.map(student => [student.id, student.name]));
+  const measure = document.createElement("canvas").getContext("2d");
+  measure.font = `bold ${NAME_FONT_SIZE}px ${getComputedStyle(svg).fontFamily}`;
 
   svg.append(svgElement("rect", {
     x: 3, y: 3, width: room.widthCm - 6, height: room.heightCm - 6, class: "room-border"
@@ -50,18 +100,15 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
     group.append(svgElement("rect", {
       x: 0, y: 0, width: table.width, height: table.height, rx: 5, class: "table-top"
     }));
-    addText(group, `T${tableIndex + 1}`, {
-      x: table.width / 2, y: table.height / 2, class: "table-label",
-      transform: `rotate(${-table.rotation}, ${table.width / 2}, ${table.height / 2})`
-    });
 
     table.seats.forEach((seat, seatIndex) => {
       const name = studentsById.get(assignments[seat.id]);
+      if (name) addSeatName(group, table, seatIndex, name, measure);
       const fixed = selection.fixedSeats?.includes(seat.id);
       const selected = selection.seatId === seat.id;
       const label = `Tisch ${tableIndex + 1}, Platz ${seatIndex + 1} · ${name ?? "frei"}${fixed ? " (fixiert)" : ""}`;
       const chair = svgElement("g", {
-        transform: `translate(${seat.x} ${seat.y}) rotate(${-table.rotation})`,
+        transform: `translate(${seat.x} ${seat.y})`,
         "data-seat-id": seat.id,
         class: `seat${fixed ? " fixed" : ""}${selected ? " selected" : ""}`,
         tabindex: 0, role: "button", "aria-label": label, "aria-pressed": selected
@@ -69,13 +116,13 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
 
       const title = svgElement("title");
       title.textContent = label;
-      chair.append(title, svgElement("circle", { r: CHAIR_RADIUS, class: "chair" }));
-
-      // Lange Namen stehen vollständig im Tooltip, im Platzmenü und in der Druckliste.
-      const shortName = name?.length > 8 ? name.slice(0, 7) + "…" : name;
-      const labelSize = shortName?.length >= 8 ? { textLength: 41, lengthAdjust: "spacingAndGlyphs" } : {};
-      if (name) addText(chair, seatIndex + 1, { x: 0, y: -9, class: "chair-label chair-number" });
-      addText(chair, shortName ?? seatIndex + 1, { x: 0, y: name ? 5 : 1, class: "chair-label", ...labelSize });
+      chair.append(title, svgElement("rect", {
+        x: -CHAIR_RADIUS, y: -CHAIR_RADIUS,
+        width: 2 * CHAIR_RADIUS, height: 2 * CHAIR_RADIUS, fill: "transparent"
+      }), svgElement("line", {
+        x1: -CHAIR_HALF_LENGTH, y1: CHAIR_LINE_OFFSET_Y,
+        x2: CHAIR_HALF_LENGTH, y2: CHAIR_LINE_OFFSET_Y, class: "chair"
+      }));
       group.append(chair);
       if (seat.id === focusedSeat) seatToFocus = chair;
     });
