@@ -25,19 +25,68 @@ function tableCenterRotation(table) {
 }
 
 export function getSeats(room) {
-  return room.tables.flatMap(table => {
-    const hasGeometry = [table.x, table.y, table.width, table.height, table.rotation].every(Number.isFinite);
-    const rotate = hasGeometry ? tableCenterRotation(table) : null;
-    return table.seats.map(seat => {
-      const roomSeat = { ...seat, tableId: table.id };
-      if (rotate && Number.isFinite(seat.x) && Number.isFinite(seat.y)) {
-        const { x, y } = rotate(seat.x, seat.y);
-        roomSeat.x = table.x + x;
-        roomSeat.y = table.y + y;
-      }
-      return roomSeat;
-    });
+  return room.tables.flatMap(getTableSeats);
+}
+
+function getTableSeats(table) {
+  const hasGeometry = [table.x, table.y, table.width, table.height, table.rotation].every(Number.isFinite);
+  const rotate = hasGeometry ? tableCenterRotation(table) : null;
+  return table.seats.map(seat => {
+    const roomSeat = { ...seat, tableId: table.id };
+    if (rotate && Number.isFinite(seat.x) && Number.isFinite(seat.y)) {
+      const { x, y } = rotate(seat.x, seat.y);
+      roomSeat.x = table.x + x;
+      roomSeat.y = table.y + y;
+    }
+    return roomSeat;
   });
+}
+
+export function getSeatsWithNeighbors(room) {
+  const tables = room.tables.map(table => {
+    const across = table.rotation % 180 === 0 ? "x" : "y";
+    const seats = getTableSeats(table).map(seat => ({ ...seat, neighborSeatIds: new Set() }));
+    return { id: table.id, bounds: getTabletopBounds(table), across, seats, neighborTableIds: new Set() };
+  });
+
+  for (const [index, first] of tables.entries()) {
+    for (let next = index + 1; next < tables.length; next++) {
+      const second = tables[next];
+      if (touchAlongEdge(first.bounds, second.bounds, "right", "left", "top", "bottom")) {
+        connectNeighbors(first, second, "x", "y");
+      } else if (touchAlongEdge(first.bounds, second.bounds, "bottom", "top", "left", "right")) {
+        connectNeighbors(first, second, "y", "x");
+      }
+    }
+  }
+
+  return tables.flatMap(({ seats, neighborTableIds }) => seats.map(seat => ({ ...seat, neighborTableIds })));
+}
+
+function touchAlongEdge(first, second, end, start, overlapStart, overlapEnd) {
+  return (Math.abs(first[end] - second[start]) <= POSITION_EPSILON
+    || Math.abs(second[end] - first[start]) <= POSITION_EPSILON)
+    && Math.min(first[overlapEnd], second[overlapEnd]) - Math.max(first[overlapStart], second[overlapStart])
+      > POSITION_EPSILON;
+}
+
+function connectNeighbors(first, second, across, row) {
+  first.neighborTableIds.add(second.id);
+  second.neighborTableIds.add(first.id);
+  if (first.across !== across || second.across !== across || !first.seats.length || !second.seats.length) return;
+
+  const start = across === "x" ? "left" : "top";
+  const [before, after] = first.bounds[start] < second.bounds[start] ? [first, second] : [second, first];
+  const edgeSeat = (seats, direction) => seats.reduce((closest, seat) => (
+    direction * seat[across] > direction * closest[across] ? seat : closest
+  ));
+  const firstSeat = edgeSeat(before.seats, 1);
+  const secondSeat = edgeSeat(after.seats, -1);
+  // Über die gemeinsame Tischkante zählen nur die beiden Plätze in derselben Sitzreihe.
+  if (Math.abs(firstSeat[row] - secondSeat[row]) <= POSITION_EPSILON) {
+    firstSeat.neighborSeatIds.add(secondSeat.id);
+    secondSeat.neighborSeatIds.add(firstSeat.id);
+  }
 }
 
 export function checkRoomSize(width, height) {

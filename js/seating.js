@@ -1,7 +1,6 @@
 // Sitzverteilung und Paarregeln sind unabhängig von der Oberfläche.
 const SEARCH_ATTEMPTS = 1000;
 const SEARCH_LIMIT = 30000;
-const MIN_VETO_DISTANCE_CM = 150;
 
 function shuffle(items) {
   const shuffled = [...items];
@@ -22,13 +21,14 @@ function areAtSameTable(firstSeat, secondSeat) {
   return firstSeat != null && secondSeat != null && tableOf(firstSeat) === tableOf(secondSeat);
 }
 
+function areNeighborSeats(firstSeat, secondSeat) {
+  return areAtSameTable(firstSeat, secondSeat)
+    || (firstSeat != null && secondSeat != null && firstSeat.neighborSeatIds?.has(secondSeat.id) === true);
+}
+
 function violatesVeto(firstSeat, secondSeat) {
   if (firstSeat == null || secondSeat == null) return false;
-  if (Number.isFinite(firstSeat.x) && Number.isFinite(firstSeat.y)
-      && Number.isFinite(secondSeat.x) && Number.isFinite(secondSeat.y)) {
-    return Math.hypot(firstSeat.x - secondSeat.x, firstSeat.y - secondSeat.y) < MIN_VETO_DISTANCE_CM;
-  }
-  return areAtSameTable(firstSeat, secondSeat);
+  return areAtSameTable(firstSeat, secondSeat) || firstSeat.neighborTableIds?.has(tableOf(secondSeat)) === true;
 }
 
 function scoreAssignment(seatsByStudentId, wishPairs, vetoPairs) {
@@ -36,7 +36,7 @@ function scoreAssignment(seatsByStudentId, wishPairs, vetoPairs) {
     count + Number(violatesVeto(seatsByStudentId.get(firstId), seatsByStudentId.get(secondId)))
   ), 0);
   const unfulfilledWishes = wishPairs.reduce((count, [firstId, secondId]) => (
-    count + Number(!areAtSameTable(seatsByStudentId.get(firstId), seatsByStudentId.get(secondId)))
+    count + Number(!areNeighborSeats(seatsByStudentId.get(firstId), seatsByStudentId.get(secondId)))
   ), 0);
 
   return { vetoViolations, unfulfilledWishes };
@@ -86,7 +86,7 @@ export function getSeatingConflicts(assignments, seats, wishPairs, vetoPairs) {
   return {
     vetoes: vetoPairs.filter(([a, b]) => violatesVeto(seatsByStudentId.get(a), seatsByStudentId.get(b))),
     wishes: wishPairs.filter(([a, b]) => seatsByStudentId.has(a) && seatsByStudentId.has(b)
-      && !areAtSameTable(seatsByStudentId.get(a), seatsByStudentId.get(b)))
+      && !areNeighborSeats(seatsByStudentId.get(a), seatsByStudentId.get(b)))
   };
 }
 
@@ -110,6 +110,8 @@ function findSeatAssignment(students, availableSeats, fixedSeatsByStudent, wishP
   const toPlace = [];
   const planned = new Set(seatsByStudent.keys());
   const hasMovableVeto = remaining.some(id => vetoes.get(id).length > 0);
+  const canGroupByTable = !hasMovableVeto
+    && !availableSeats.some(seat => seat.neighborSeatIds?.size);
 
   // Verbundene Personen möglichst direkt nacheinander prüfen.
   function priority(id) {
@@ -127,7 +129,7 @@ function findSeatAssignment(students, availableSeats, fixedSeatsByStudent, wishP
   let bestSeats;
   let bestBrokenWishes = maxBrokenWishes;
   const brokenFixedWishes = wishPairs.filter(([a, b]) => seatsByStudent.has(a) && seatsByStudent.has(b)
-    && !areAtSameTable(seatsByStudent.get(a), seatsByStudent.get(b))).length;
+    && !areNeighborSeats(seatsByStudent.get(a), seatsByStudent.get(b))).length;
 
   function canUseSeat(id, seat) {
     return vetoes.get(id).every(partner => partner !== id && !violatesVeto(seat, seatsByStudent.get(partner)));
@@ -162,7 +164,7 @@ function findSeatAssignment(students, availableSeats, fixedSeatsByStudent, wishP
     const choices = [...freeSeats].filter(seat => canUseSeat(id, seat))
       .map(seat => ({
         seat,
-        broken: wanted.filter(partnerSeat => !areAtSameTable(partnerSeat, seat)).length
+        broken: wanted.filter(partnerSeat => !areNeighborSeats(partnerSeat, seat)).length
       }))
       .sort((a, b) => a.broken - b.broken
         || (hasFutureWish ? freeByTable.get(tableOf(b.seat)) - freeByTable.get(tableOf(a.seat)) : 0));
@@ -175,8 +177,8 @@ function findSeatAssignment(students, availableSeats, fixedSeatsByStudent, wishP
       if (attempts >= SEARCH_LIMIT || bestBrokenWishes === brokenFixedWishes) break;
       if (brokenWishes + broken >= bestBrokenWishes) break;
 
-      // Wenn alle Vetopaare bereits fixiert sind, sind Plätze am selben Tisch austauschbar.
-      if (!hasMovableVeto) {
+      // Bei Wünschen über Tischgrenzen hinweg kommt es auf den einzelnen Platz an.
+      if (canGroupByTable) {
         const table = tableOf(seat);
         if (triedTables.has(table)) continue;
         triedTables.add(table);
@@ -229,7 +231,7 @@ export function generateSeating(students, seats, { wishPairs = [], vetoPairs = [
     fixedSeatsByStudent.set(studentId, seat);
   }
   if (vetoPairs.some(([a, b]) => violatesVeto(fixedSeatsByStudent.get(a), fixedSeatsByStudent.get(b)))) {
-    throw new Error("Ein fixiertes Vetopaar sitzt weniger als 150 cm auseinander. Bitte einen der Plätze freigeben.");
+    throw new Error("Ein fixiertes Vetopaar sitzt am selben oder an benachbarten Tischen. Bitte einen der Plätze freigeben.");
   }
 
   const availableSeats = seats.filter(seat => !Object.hasOwn(fixedAssignments, seat.id));

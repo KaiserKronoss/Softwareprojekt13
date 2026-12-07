@@ -4,7 +4,7 @@ import { renderStudents, addStudent, removeStudent } from "./students.js";
 import { parseXlsx } from "./excel-import.js";
 import {
   addRoomObject, addTables, createLayout, defaultBoard, DEFAULT_TABLE, DIRECTIONS, fitRoomObject,
-  getRoomObjectPlacementError, getRoomObjects, getSeats, getTablePlacementError, MIN_WIDTH_PER_SEAT,
+  getRoomObjectPlacementError, getRoomObjects, getSeats, getSeatsWithNeighbors, getTablePlacementError, MIN_WIDTH_PER_SEAT,
   resizeRoom, ROOM_OBJECT_LABELS, rotateTableAndFit, updateTable
 } from "./rooms.js";
 import { connectRoomEditor, renderRoom } from "./editor.js";
@@ -148,7 +148,7 @@ function renderPairs(names, conflicts) {
 
 function render() {
   showMoveError("");
-  const seats = getSeats(state.room);
+  const seats = getSeatsWithNeighbors(state.room);
   const names = renderStudentOptions();
   const seatOptions = state.room.tables.flatMap((table, index) => table.seats.map((seat, seatIndex) => [
     seat.id, `Tisch ${index + 1} · Platz ${seatIndex + 1}${state.fixedSeats.includes(seat.id) ? " (fixiert)" : ""}`
@@ -815,7 +815,7 @@ element("shuffle-btn").addEventListener("click", () => {
   const feedback = element("shuffle-feedback");
   clearTimeout(shuffleFeedbackTimer);
   perform(() => {
-    const seats = getSeats(state.room);
+    const seats = getSeatsWithNeighbors(state.room);
     const fixedAssignments = Object.fromEntries(state.fixedSeats.map(id => [id, state.assignments[id]]));
     state.assignments = generateSeating(state.students, seats, {
       wishPairs: state.wishPairs, vetoPairs: state.vetoPairs, fixedAssignments

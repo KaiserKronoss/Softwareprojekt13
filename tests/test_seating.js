@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getSeats } from "../js/rooms.js";
+import { DEFAULT_TABLE, getSeats, getSeatsWithNeighbors, snapTableMovement } from "../js/rooms.js";
 import { generateSeating, getSeatingConflicts } from "../js/seating.js";
 
 const students = [
@@ -15,6 +15,13 @@ function seatsWithTables(tableIds) {
     id: `seat-${index + 1}`,
     tableId
   }));
+}
+
+function doubleTable(id, x, y, rotation = 0) {
+  return {
+    ...DEFAULT_TABLE, id, x, y, rotation,
+    seats: [{ id: `${id}-left`, x: 31.25, y: 91 }, { id: `${id}-right`, x: 93.75, y: 91 }]
+  };
 }
 
 function useRandomValues(values, callback) {
@@ -150,4 +157,58 @@ test("reports an impossible veto instead of returning a conflicting plan", () =>
     () => generateSeating(students.slice(0, 2), seats, { vetoPairs }),
     /keine gültige Verteilung/
   );
+});
+
+test("vetoes cover the same table and directly snapped tables", () => {
+  const first = doubleTable("a", 100, 100);
+  const second = doubleTable("b", 230, 100);
+  const room = { widthCm: 800, heightCm: 600, tables: [first, second], objects: [] };
+  const movement = snapTableMovement(room, [second], 0, 0);
+  second.x += movement.x;
+  second.y += movement.y;
+  room.tables.push(
+    doubleTable("c", 350, 100),
+    doubleTable("d", 100, 166),
+    doubleTable("e", 225, 165)
+  );
+  const seats = getSeatsWithNeighbors(room);
+  const pair = [["student-1", "student-2"]];
+  const assignmentsAt = seat => ({ "a-left": "student-1", [seat]: "student-2" });
+  const vetoesAt = seat => getSeatingConflicts(assignmentsAt(seat), seats, [], pair).vetoes;
+
+  assert.deepEqual(vetoesAt("a-right"), pair);
+  assert.deepEqual(vetoesAt("b-right"), pair);
+  assert.deepEqual(vetoesAt("c-left"), []);
+  assert.deepEqual(vetoesAt("d-left"), []);
+  assert.deepEqual(vetoesAt("e-left"), []);
+  assert.throws(() => generateSeating(students.slice(0, 2), seats, {
+    vetoPairs: pair,
+    fixedAssignments: assignmentsAt("b-right")
+  }), /benachbarten Tischen/);
+
+  const choices = seats.filter(seat => ["a-left", "b-right", "c-left"].includes(seat.id));
+  const assignments = useRandomValues(Array(1100).fill(0.999), () => (
+    generateSeating(students.slice(0, 2), choices, {
+      vetoPairs: pair,
+      fixedAssignments: { "a-left": "student-1" }
+    })
+  ));
+  assert.deepEqual(assignments, assignmentsAt("c-left"));
+});
+
+test("the search finds neighboring seats across rotated snapped tables", () => {
+  const seats = getSeatsWithNeighbors({
+    tables: [doubleTable("a", 100, 100, 90), doubleTable("b", 100, 225, 90)]
+  });
+  const wishPairs = [["student-1", "student-2"]];
+  const fixedAssignments = { "a-right": "student-1", "a-left": "student-3" };
+  const assignments = useRandomValues(Array(1100).fill(0), () => (
+    generateSeating(students, seats, { fixedAssignments, wishPairs })
+  ));
+
+  assert.equal(assignments["b-left"], "student-2");
+  assert.deepEqual(getSeatingConflicts(assignments, seats, wishPairs, []).wishes, []);
+  assert.deepEqual(getSeatingConflicts({
+    "a-right": "student-1", "b-right": "student-2"
+  }, seats, wishPairs, []).wishes, wishPairs);
 });
