@@ -8,7 +8,7 @@ import {
   resizeRoom, ROOM_OBJECT_TYPES, rotateTableAndFit, updateTable
 } from "./rooms.js";
 import { connectRoomEditor, renderRoom } from "./editor.js";
-import { clearSeat, generateSeating, getSeatingConflicts, placeStudent, setSeatFixed } from "./seating.js";
+import { clearSeat, generateSeating, getCourseConflicts, getSeatingConflicts, placeStudent, setSeatFixed } from "./seating.js";
 import { classData, exportData, importData, loadWorkspace, saveWorkspace } from "./storage.js";
 
 const element = id => document.getElementById(id);
@@ -183,12 +183,13 @@ function render() {
   element("fix-seat").checked = state.fixedSeats.includes(selection.seatId);
 
   const coursePairs = state.separateCourses ? getCoursePairs(state.students) : [];
-  const conflicts = getSeatingConflicts(state.assignments, seats, state.wishPairs, state.vetoPairs, coursePairs);
+  const courseConflicts = getCourseConflicts(state.assignments, seats, coursePairs);
   element("separate-courses").checked = state.separateCourses;
-  element("course-warning").textContent = conflicts.courses.length
-    ? `Nachbarpaare aus demselben Kurs: ${conflicts.courses.length}`
+  element("course-warning").textContent = courseConflicts.length
+    ? `Nachbarpaare aus demselben Kurs: ${courseConflicts.length}`
     : "";
-  element("course-warning").hidden = conflicts.courses.length === 0;
+  element("course-warning").hidden = courseConflicts.length === 0;
+  const conflicts = getSeatingConflicts(state.assignments, seats, state.wishPairs, state.vetoPairs);
   element("pair-warning").textContent = conflicts.vetoes.length
     ? `Vetoverstöße im aktuellen Plan: ${conflicts.vetoes.length}`
     : "";
@@ -479,19 +480,15 @@ async function applySelectedFile(input, action, feedback) {
 const excelInput = element("excelFile");
 const excelFeedback = element("excel-feedback");
 
-async function importExcelStudents(file, courseName) {
+async function importExcelStudents(file) {
   if (!file.name.toLowerCase().endsWith(".xlsx")) throw new Error("Bitte eine Excel-Datei im Format .xlsx auswählen.");
   const currentStudents = state.students;
   const people = await parseXlsx(await file.arrayBuffer());
   if (people.length === 0) throw new Error("Keine Namen gefunden. Bitte die Spaltenüberschriften prüfen.");
   if (currentStudents !== state.students) throw new Error("Die Klassenliste wurde während des Imports geändert.");
   perform(() => {
-    state.students = importStudents(state.students, people, courseName);
-    if (courseName) {
-      element("excel-course").value = "";
-      return `Kursliste „${courseName}“ importiert.`;
-    }
-    return `${people.length} Namen aus Excel hinzugefügt.`;
+    state.students = importStudents(state.students, people);
+    return `Excel-Import abgeschlossen. Namenszeilen verarbeitet: ${people.length}.`;
   }, excelFeedback);
 }
 
@@ -502,8 +499,7 @@ element("excel-student-form").addEventListener("submit", async event => {
   if (button.disabled) return;
   button.disabled = true;
   try {
-    const courseName = element("excel-course").value.trim();
-    await applySelectedFile(excelInput, file => importExcelStudents(file, courseName), excelFeedback);
+    await applySelectedFile(excelInput, importExcelStudents, excelFeedback);
   } finally {
     button.disabled = false;
   }

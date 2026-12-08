@@ -1,5 +1,5 @@
 /**
- * Aus dem bereitgestellten Snippet: Liest Namen aus einer .xlsx-Datei
+ * Aus dem bereitgestellten Snippet: Liest Namen und Kurse aus einer .xlsx-Datei
  * direkt im Browser, ohne externe Bibliotheken.
  */
 export async function parseXlsx(arrayBuffer) {
@@ -133,14 +133,16 @@ export async function parseXlsx(arrayBuffer) {
     }
   }
 
-  // 5. Nach Vorname und Name (oder Nachname) filtern.
+  // 5. Namen und die optionale Kursangabe auslesen.
   const personen = [];
   dataRows.forEach(row => {
     const vornameKey = Object.keys(row).find(k => k.toLowerCase().includes("vorname"));
     const nameKey = Object.keys(row).find(k => k.toLowerCase() === "name" || k.toLowerCase().includes("nachname"));
+    const kursKey = Object.keys(row).find(k => k.toLowerCase() === "kurs");
     const vorname = vornameKey ? row[vornameKey].trim() : "";
     const name = nameKey ? row[nameKey].trim() : "";
-    if (vorname || name) personen.push({ vorname, name });
+    const kurs = kursKey ? row[kursKey].trim() : "";
+    if (vorname || name) personen.push({ vorname, name, kurs });
   });
   return personen;
 }

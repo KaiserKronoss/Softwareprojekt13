@@ -38,23 +38,20 @@ function comparisonKey(value) {
   return value.trim().replace(/\s+/g, " ").normalize("NFC").toLowerCase();
 }
 
-export function importStudents(students, people, courseName = "") {
-  const course = courseName.trim();
-  if (course.length > 120) throw new Error("Ein Kursname darf höchstens 120 Zeichen haben.");
-  const courseKey = comparisonKey(course);
-
+export function importStudents(students, people) {
+  const isCourseList = people.some(({ kurs }) => kurs?.trim());
   const draft = { students: [...students] };
   const byName = new Map();
-  if (course) {
+  if (isCourseList) {
     for (const [index, student] of students.entries()) {
       const key = comparisonKey(student.name);
       byName.set(key, byName.has(key) ? -1 : index);
     }
   }
 
-  for (const { vorname, name } of people) {
+  for (const { vorname, name, kurs } of people) {
     const fullName = `${vorname} ${name}`.trim();
-    if (!course) {
+    if (!isCourseList) {
       addStudent(draft, fullName);
       continue;
     }
@@ -67,6 +64,10 @@ export function importStudents(students, people, courseName = "") {
       addStudent(draft, fullName);
       byName.set(key, index);
     }
+    const course = kurs?.trim();
+    if (!course) continue;
+    if (course.length > 120) throw new Error("Ein Kursname darf höchstens 120 Zeichen haben.");
+    const courseKey = comparisonKey(course);
     const student = draft.students[index];
     const courses = student.courses ?? [];
     if (!courses.some(item => comparisonKey(item) === courseKey)) {

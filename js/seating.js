@@ -48,13 +48,72 @@ function toAssignments(seatsByStudentId) {
   );
 }
 
-// Alle Zufallsversuche nutzen die vordersten Plätze und variieren die Belegung.
+function repairCourseAssignment(seatsByStudent, movableIds, restrictions, restrictionsByStudent, freeSeats) {
+  function localViolations(id, seat, otherId) {
+    return restrictionsByStudent.get(id).reduce((count, { partner, blocks }) => (
+      count + Number(partner !== otherId && blocks(seat, seatsByStudent.get(partner)))
+    ), 0);
+  }
+
+  // Tausche oder versetze bewegliche Schüler, solange dadurch harte Konflikte wegfallen.
+  for (let attempt = 0; attempt < movableIds.size; attempt++) {
+    const conflict = restrictions.find(([a, b, blocks]) => blocks(seatsByStudent.get(a), seatsByStudent.get(b)));
+    if (!conflict) return;
+
+    let bestMove;
+    let bestImprovement = 0;
+    const [first, second] = conflict;
+    for (const id of [first, second]) {
+      if (!movableIds.has(id)) continue;
+      const seat = seatsByStudent.get(id);
+      for (const otherId of movableIds) {
+        if (otherId === id) continue;
+        const otherSeat = seatsByStudent.get(otherId);
+        const improvement = localViolations(id, seat, otherId) + localViolations(otherId, otherSeat, id)
+          - localViolations(id, otherSeat, otherId) - localViolations(otherId, seat, id);
+        if (improvement > bestImprovement) {
+          bestMove = { id, seat: otherSeat, swapWith: otherId };
+          bestImprovement = improvement;
+        }
+      }
+      const currentViolations = localViolations(id, seat);
+      for (const freeSeat of freeSeats) {
+        const improvement = currentViolations - localViolations(id, freeSeat);
+        if (improvement > bestImprovement) {
+          bestMove = { id, seat: freeSeat };
+          bestImprovement = improvement;
+        }
+      }
+    }
+
+    if (!bestMove) return;
+    const { id, seat, swapWith } = bestMove;
+    const oldSeat = seatsByStudent.get(id);
+    seatsByStudent.set(id, seat);
+    if (swapWith !== undefined) seatsByStudent.set(swapWith, oldSeat);
+    else {
+      freeSeats.delete(seat);
+      freeSeats.add(oldSeat);
+    }
+  }
+}
+
+// Zufallsversuche beginnen auf den vordersten Plätzen.
 function findRandomAssignment(students, seats, fixedSeatsByStudent, wishPairs, restrictions, seatDepth) {
   const attempts = wishPairs.length || restrictions.length ? SEARCH_ATTEMPTS : 1;
   const cutoff = seatDepth.get(seats[students.length - 1]);
   const frontSeats = seats.filter(seat => seatDepth.get(seat) < cutoff);
   const cutoffSeats = seats.filter(seat => seatDepth.get(seat) === cutoff);
   const cutoffCount = students.length - frontSeats.length;
+  const movableIds = new Set(students.map(student => student.id));
+  const repairCourses = restrictions.some(([, , blocks]) => blocks === areNeighborSeats);
+  const restrictionsByStudent = new Map(students.map(student => [student.id, []]));
+  if (repairCourses) {
+    for (const [a, b, blocks] of restrictions) {
+      restrictionsByStudent.get(a)?.push({ partner: b, blocks });
+      restrictionsByStudent.get(b)?.push({ partner: a, blocks });
+    }
+  }
   let bestAssignment;
   let bestScore;
 
@@ -67,13 +126,20 @@ function findRandomAssignment(students, seats, fixedSeatsByStudent, wishPairs, r
       ...fixedSeatsByStudent,
       ...students.map((student, index) => [student.id, shuffledSeats[index]])
     ]);
+    if (repairCourses) {
+      const selected = new Set(shuffledSeats);
+      const freeSeats = new Set(seats.filter(seat => !selected.has(seat)));
+      repairCourseAssignment(seatsByStudentId, movableIds, restrictions, restrictionsByStudent, freeSeats);
+    }
     const score = scoreAssignment(seatsByStudentId, wishPairs, restrictions);
+    const depth = students.reduce((sum, { id }) => sum + seatDepth.get(seatsByStudentId.get(id)), 0);
 
     if (!bestScore || score.violations < bestScore.violations
       || (score.violations === bestScore.violations
-        && score.unfulfilledWishes < bestScore.unfulfilledWishes)) {
+        && (depth < bestScore.depth
+          || (depth === bestScore.depth && score.unfulfilledWishes < bestScore.unfulfilledWishes)))) {
       bestAssignment = toAssignments(seatsByStudentId);
-      bestScore = score;
+      bestScore = { ...score, depth };
       if (score.violations === 0 && score.unfulfilledWishes === 0) break;
     }
   }
@@ -81,14 +147,24 @@ function findRandomAssignment(students, seats, fixedSeatsByStudent, wishPairs, r
   return { bestAssignment, bestScore };
 }
 
-export function getSeatingConflicts(assignments, seats, wishPairs, vetoPairs, coursePairs = []) {
+function assignedSeatsByStudent(assignments, seats) {
   const seatsByStudentId = new Map();
   for (const seat of seats) {
     if (Object.hasOwn(assignments, seat.id)) seatsByStudentId.set(assignments[seat.id], seat);
   }
+  return seatsByStudentId;
+}
+
+export function getCourseConflicts(assignments, seats, coursePairs) {
+  if (!coursePairs.length) return [];
+  const seatsByStudentId = assignedSeatsByStudent(assignments, seats);
+  return coursePairs.filter(([a, b]) => areNeighborSeats(seatsByStudentId.get(a), seatsByStudentId.get(b)));
+}
+
+export function getSeatingConflicts(assignments, seats, wishPairs, vetoPairs) {
+  const seatsByStudentId = assignedSeatsByStudent(assignments, seats);
   return {
     vetoes: vetoPairs.filter(([a, b]) => violatesVeto(seatsByStudentId.get(a), seatsByStudentId.get(b))),
-    courses: coursePairs.filter(([a, b]) => areNeighborSeats(seatsByStudentId.get(a), seatsByStudentId.get(b))),
     wishes: wishPairs.filter(([a, b]) => seatsByStudentId.has(a) && seatsByStudentId.has(b)
       && !areNeighborSeats(seatsByStudentId.get(a), seatsByStudentId.get(b)))
   };
@@ -292,13 +368,13 @@ export function generateSeating(students, seats, {
   const { bestAssignment, bestScore } = findRandomAssignment(
     unassignedStudents, frontToBack, fixedSeatsByStudent, wishPairs, restrictions, seatDepth
   );
-  if (bestScore.violations === 0 && bestScore.unfulfilledWishes === 0) return bestAssignment;
+  const frontDepth = frontToBack.slice(0, unassignedStudents.length).reduce((sum, seat) => sum + seatDepth.get(seat), 0);
+  if (bestScore.violations === 0 && bestScore.depth === frontDepth && bestScore.unfulfilledWishes === 0) return bestAssignment;
 
   const orderedSeats = shuffle(availableSeats).sort((a, b) => seatDepth.get(a) - seatDepth.get(b));
-  const frontDepth = frontToBack.slice(0, unassignedStudents.length).reduce((sum, seat) => sum + seatDepth.get(seat), 0);
   const frontAssignment = findSeatAssignment(
     students, orderedSeats, fixedSeatsByStudent, wishPairs, restrictions, seatDepth, {
-      depth: bestScore.violations === 0 ? frontDepth : Infinity,
+      depth: bestScore.violations === 0 ? bestScore.depth : Infinity,
       unfulfilledWishes: bestScore.unfulfilledWishes
     }
   ) ?? bestAssignment;
