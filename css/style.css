@@ -3,14 +3,14 @@
 }
 
 :root {
-    --page-background: #e9e9e9;
-    --panel-background: #f7f7f7;
+    --page-background: #ededed;
+    --panel-background: #fafafa;
     --input-background: #fff;
-    --muted-background: #f0f0f0;
-    --secondary-background: #dedede;
-    --secondary-hover: #d2d2d2;
-    --panel-border: #cecece;
-    --control-border: #858585;
+    --muted-background: #f3f3f3;
+    --secondary-background: #dcdcdc;
+    --secondary-hover: #d1d1d1;
+    --panel-border: #d4d4d4;
+    --control-border: #767676;
     --text-color: #242424;
     --muted-text-color: #555;
     --brand-green: #274519;
@@ -111,13 +111,16 @@ p,
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    color: var(--brand-green-dark);
-    font: bold 1.5rem "Comic Sans MS", "Comic Sans", cursive;
 }
 
 .tools-logo {
     align-self: center;
     object-fit: contain;
+}
+
+.tools-wordmark {
+    width: 5.75rem;
+    height: auto;
 }
 
 button {

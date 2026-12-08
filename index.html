@@ -22,7 +22,7 @@
   <nav class="tools-bar screen-only" aria-label="Sitzplan-Werkzeuge">
     <span class="tools-brand">
       <img class="tools-logo" src="./assets/logolightmode.png" alt="" width="36" height="36">
-      <span>SekiMix</span>
+      <img class="tools-wordmark" src="./assets/sekimix-wordmark.png" alt="SekiMix" width="92" height="24">
     </span>
     <button type="button" class="secondary" data-dialog="room-dialog" aria-haspopup="dialog" aria-controls="room-dialog">Raum verwalten</button>
     <button type="button" class="secondary" data-dialog="students-dialog" aria-haspopup="dialog" aria-controls="students-dialog">Schüler verwalten</button>
@@ -68,8 +68,9 @@
           <form id="room-object-form" class="form-grid">
             <label>Breite (cm)<input id="room-object-width" type="number" min="1" step="any" required></label>
             <label>Tiefe (cm)<input id="room-object-height" type="number" min="1" step="any" required></label>
+            <label class="span-all">Richtung<select id="room-object-direction"></select></label>
             <div class="actions span-all">
-              <button type="submit">Maße übernehmen</button>
+              <button type="submit">Tafel ändern</button>
               <button id="remove-room-object" type="button" class="secondary">Tafel entfernen</button>
             </div>
             <p id="room-object-feedback" class="status form-feedback span-all" role="status"></p>
@@ -98,10 +99,14 @@
       </footer>
     </aside>
 
-    <section class="workspace" aria-label="Raumansicht">
+    <section class="workspace print-page" aria-label="Raumansicht">
       <img class="print-logo print-only" src="./assets/logolightmode.png" alt="SekiMix" width="48" height="48">
       <svg id="room-svg" role="group" aria-label="Raumansicht mit Tischen, Sitzplätzen und Raumobjekten"></svg>
       <p id="move-feedback" class="move-feedback status form-feedback screen-only" role="status"></p>
+    </section>
+    <section class="print-page print-only" aria-label="Raumansicht mit gedrehten Beschriftungen">
+      <img class="print-logo" src="./assets/logolightmode.png" alt="SekiMix" width="48" height="48">
+      <svg id="room-svg-flipped" role="group" aria-label="Raumansicht mit gedrehten Beschriftungen"></svg>
     </section>
   </main>
 
@@ -132,12 +137,13 @@
         <label>Raummaße
           <select id="room-size-preset">
             <option value="">Aktuelle Raummaße beibehalten</option>
-            <option value="675x840">B-Trakt · 6,75 × 8,4 m</option>
-            <option value="700x800">H-Trakt · 7 × 8 m</option>
-            <option value="800x650">Multispace · 8 × 6,5 m</option>
-            <option value="670x950">Kunst · 6,7 × 9,5 m</option>
-            <option value="800x950">D-Trakt · 8 × 9,5 m</option>
-            <option value="900x600">E-Trakt · 9 × 6 m</option>
+            <option value="675x840">B-Trakt · 6,75m x 8,4m</option>
+            <option value="700x800">H-Trakt · 7m x 8m</option>
+            <option value="800x650">H 0.05 / H 006 · 8m x 6,5m</option>
+            <option value="1600x660">H 0.05 + H 0.06 · 16m x 6,6m</option>
+            <option value="670x950">Kunst · 6,7m x 9,5m</option>
+            <option value="950x800">D-Trakt · 9,5m x 8m</option>
+            <option value="900x600">E-Trakt · 9m x 6m</option>
           </select>
         </label>
         <label>Tischanordnung
@@ -205,7 +211,9 @@
       </form>
     </section>
     <section id="new-board-panel" class="dialog-workflow" role="tabpanel" aria-labelledby="new-board-tab" hidden>
+      <label>Richtung<select id="new-board-direction"></select></label>
       <p class="hint">Die Position der Tafel wählst du anschließend im Raumplan.</p>
+      <p id="new-board-feedback" class="status form-feedback" role="status"></p>
       <button id="add-board" type="button" class="dialog-workflow-submit">Tafel platzieren</button>
     </section>
   </dialog>
@@ -231,7 +239,6 @@
           <select id="student-list-action">
             <option value="add">Schüler hinzufügen</option>
             <option value="excel">Excel-Datei importieren</option>
-            <option value="rename">Klassennamen ändern</option>
           </select>
         </label>
         <form id="add-student-form" class="dialog-workflow" data-student-action="add">
@@ -244,11 +251,6 @@
           <p id="excel-help" class="hint">Erste Zeile der .xlsx-Datei: Vorname und Name oder Nachname.</p>
           <p id="excel-feedback" class="status form-feedback" role="status"></p>
           <button id="excel-student-submit" type="submit" class="dialog-workflow-submit">Schüler importieren</button>
-        </form>
-        <form id="class-form" class="dialog-workflow" data-student-action="rename" hidden>
-          <label>Klassenname<input id="class-name" type="text" maxlength="120" required></label>
-          <p class="status form-feedback" role="status"></p>
-          <button type="submit" class="dialog-workflow-submit">Namen übernehmen</button>
         </form>
       </section>
 
@@ -277,7 +279,15 @@
         </table>
       </section>
 
-      <section id="class-storage-panel" role="tabpanel" aria-labelledby="class-storage-tab" hidden>
+      <section id="class-storage-panel" class="dialog-workflow" role="tabpanel" aria-labelledby="class-storage-tab" hidden>
+        <div class="actions">
+          <button id="rename-class" type="button" class="secondary" aria-expanded="false" aria-controls="class-form">Klassennamen ändern</button>
+        </div>
+        <form id="class-form" class="dialog-workflow" hidden>
+          <label>Klassenname<input id="class-name" type="text" maxlength="120" required></label>
+          <p class="status form-feedback" role="status"></p>
+          <button type="submit" class="dialog-workflow-submit">Namen übernehmen</button>
+        </form>
         <form id="class-storage-form" class="dialog-workflow">
           <label>Aktion
             <select id="class-storage-action">

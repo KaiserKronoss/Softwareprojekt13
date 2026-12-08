@@ -16,7 +16,6 @@
         display: block;
         height: auto;
         overflow: visible;
-        padding: 12mm;
     }
 
     .header-actions,
@@ -34,30 +33,37 @@
         padding: 0;
     }
 
-    .workspace {
+    .print-page {
         display: block;
-        padding: 0;
+        padding: 12mm;
+        break-inside: avoid;
+    }
+
+    .print-page + .print-page {
+        break-before: page;
     }
 
     .print-logo {
+        display: block;
         width: 12mm;
         height: 12mm;
         margin-bottom: 3mm;
         object-fit: contain;
     }
 
-    #room-svg {
+    .print-page > svg {
+        display: block;
         width: 100%;
         height: 170mm;
         break-inside: avoid;
     }
 
-    #room-svg .table-top {
+    :is(#room-svg, #room-svg-flipped) .table-top {
         stroke: var(--table-stroke);
         stroke-width: 2;
     }
 
-    #room-svg .chair {
+    :is(#room-svg, #room-svg-flipped) .chair {
         stroke: var(--chair-stroke);
         stroke-width: 6;
     }

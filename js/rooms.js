@@ -118,19 +118,22 @@ export function getTableBounds(table) {
   return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
 }
 
-function positionLimits(room, bounds) {
+function positionLimits(room, bounds, sizeError = "Der Tisch mit Stühlen passt so nicht in den Raum.") {
   const minX = WALL_GAP - bounds.left;
   const maxX = room.widthCm - WALL_GAP - bounds.right;
   const minY = WALL_GAP - bounds.top;
   const maxY = room.heightCm - WALL_GAP - bounds.bottom;
-  if (!(minX <= maxX && minY <= maxY)) throw new Error("Der Tisch mit Stühlen passt so nicht in den Raum.");
+  if (!(minX <= maxX && minY <= maxY)) throw new Error(sizeError);
   return { minX, maxX, minY, maxY };
+}
+
+function clampPosition(x, y, { minX, maxX, minY, maxY }) {
+  return { x: Math.max(minX, Math.min(maxX, x)), y: Math.max(minY, Math.min(maxY, y)) };
 }
 
 export function fitTablePosition(room, table, x, y) {
   if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("Bitte eine gültige Position eingeben.");
-  const { minX, maxX, minY, maxY } = positionLimits(room, getTableBounds(table));
-  return { x: Math.max(minX, Math.min(maxX, x)), y: Math.max(minY, Math.min(maxY, y)) };
+  return clampPosition(x, y, positionLimits(room, getTableBounds(table)));
 }
 
 export function getTabletopBounds(table, { x, y } = table) {
@@ -140,27 +143,30 @@ export function getTabletopBounds(table, { x, y } = table) {
 
 export function defaultBoard(widthCm) {
   const width = Math.min(230, widthCm * 0.4);
-  return { id: "board-1", type: "board", x: (widthCm - width) / 2, y: 12, width, height: 42 };
+  return { id: "board-1", type: "board", x: (widthCm - width) / 2, y: 12, width, height: 42, rotation: 0 };
 }
 
 export function getRoomObjects(room) {
   return room.objects ?? [defaultBoard(room.widthCm)];
 }
 
-function roomObjectBounds({ x, y, width, height }) {
-  return { left: x, right: x + width, top: y, bottom: y + height };
+function roomObjectBounds({ x, y, width, height, rotation = 0 }) {
+  const offset = rotation % 180 === 0 ? 0 : (width - height) / 2;
+  return { left: x + offset, right: x + width - offset, top: y - offset, bottom: y + height + offset };
 }
 
 export function fitRoomObject(room, object) {
-  const { x, y, width, height } = object;
+  const { x, y, width, height, rotation = 0 } = object;
   if (!Object.hasOwn(ROOM_OBJECT_LABELS, object.type) || ![x, y, width, height].every(Number.isFinite)
       || width < 1 || height < 1) {
     throw new Error("Bitte gültige Objektmaße und eine gültige Position eingeben.");
   }
-  const maxX = room.widthCm - WALL_GAP - width;
-  const maxY = room.heightCm - WALL_GAP - height;
-  if (maxX < WALL_GAP || maxY < WALL_GAP) throw new Error("Das Objekt passt so nicht in den Raum.");
-  return { ...object, x: Math.max(WALL_GAP, Math.min(maxX, x)), y: Math.max(WALL_GAP, Math.min(maxY, y)) };
+  if (typeof rotation !== "number" || !Object.hasOwn(DIRECTIONS, rotation)) {
+    throw new Error("Bitte eine Richtung in 90°-Schritten wählen.");
+  }
+  const bounds = roomObjectBounds({ x: 0, y: 0, width, height, rotation });
+  const limits = positionLimits(room, bounds, "Das Objekt passt so nicht in den Raum.");
+  return { ...object, ...clampPosition(x, y, limits), rotation };
 }
 
 export function addRoomObject(room, object) {

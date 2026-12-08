@@ -34,8 +34,8 @@ export function readRoom(data) {
   const objects = data.objects === undefined ? [defaultBoard(widthCm)] : getEntries(data.objects, "die Raumobjekte");
   room.objects = objects.map(object => {
     if (!object) invalid("ein Raumobjekt");
-    const { id, type, x, y, width, height } = object;
-    return fitRoomObject(room, { id: getId(id, objectIds, "eine Objekt-ID"), type, x, y, width, height });
+    const { id, type, x, y, width, height, rotation } = object;
+    return fitRoomObject(room, { id: getId(id, objectIds, "eine Objekt-ID"), type, x, y, width, height, rotation });
   });
   const tableIds = new Set();
   const seatIds = new Set();

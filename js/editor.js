@@ -25,22 +25,24 @@ function addText(parent, text, attributes) {
   parent.append(element);
 }
 
-function tableTransform(table, x = table.x, y = table.y) {
-  return `translate(${x} ${y}) rotate(${table.rotation}, ${table.width / 2}, ${table.height / 2})`;
+function itemTransform({ x, y, width, height, rotation = 0 }) {
+  return `translate(${x} ${y}) rotate(${rotation}, ${width / 2}, ${height / 2})`;
 }
 
-function setRoomObjectPosition(group, { x, y }) {
-  group.setAttribute("transform", `translate(${x} ${y})`);
+function setRoomObjectPosition(group, object) {
+  group.setAttribute("transform", itemTransform(object));
 }
 
-function roomObjectGraphic(object) {
+function roomObjectGraphic(object, labelRotation = 0) {
   const { id, type, width, height } = object;
   const group = svgElement("g", { class: "room-object" });
   if (id) group.setAttribute("data-object-id", id);
   setRoomObjectPosition(group, object);
   group.append(svgElement("rect", { width, height, rx: 4, class: `room-object-surface ${type}` }));
+  const x = width / 2;
+  const y = height / 2 + Math.min(3, height / 10);
   addText(group, ROOM_OBJECT_LABELS[type].toUpperCase(), {
-    x: width / 2, y: height / 2 + Math.min(3, height / 10), class: "board-label",
+    x, y, transform: `rotate(${labelRotation}, ${x}, ${y})`, class: "board-label",
     "font-size": Math.min(20, width / 3.4, height * 0.6)
   });
   return group;
@@ -53,7 +55,7 @@ function tableOutline(table, attributes) {
 function invalidTableOutline(tables) {
   const outline = svgElement("g", { class: "invalid-table-preview screen-only", "aria-hidden": true });
   for (const table of tables) {
-    outline.append(tableOutline(table, { transform: tableTransform(table) }));
+    outline.append(tableOutline(table, { transform: itemTransform(table) }));
   }
   return outline;
 }
@@ -135,7 +137,7 @@ function fitSeatName(name, width, height, measure) {
   return { lines, fontSize };
 }
 
-function addSeatName(group, table, seatIndex, name, measure) {
+function addSeatName(group, table, seatIndex, name, measure, labelRotation) {
   const seatWidth = table.width / table.seats.length;
   const centerX = (seatIndex + 0.5) * seatWidth;
   const centerY = table.height / 2;
@@ -143,7 +145,7 @@ function addSeatName(group, table, seatIndex, name, measure) {
   const width = quarterTurn ? table.height : seatWidth;
   const height = quarterTurn ? seatWidth : table.height;
   const { lines, fontSize } = fitSeatName(name, width, height, measure);
-  const transform = `rotate(${-table.rotation}, ${centerX}, ${centerY})`;
+  const transform = `rotate(${labelRotation - table.rotation}, ${centerX}, ${centerY})`;
   const lineHeight = fontSize * NAME_LINE_HEIGHT;
   const firstLineY = centerY - (lines.length - 1) * lineHeight / 2;
   lines.forEach((line, index) => {
@@ -154,7 +156,7 @@ function addSeatName(group, table, seatIndex, name, measure) {
   });
 }
 
-export function renderRoom(svg, room, students, assignments = {}, selection = {}) {
+export function renderRoom(svg, room, students, assignments = {}, selection = {}, labelRotation = 0) {
   const selectedTables = new Set(selection.tableIds);
   const selectedGroups = new Map();
   let selectedSeatTable;
@@ -174,7 +176,7 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
     const tableSelected = selectedTables.has(table.id);
     const hasPlacementConflict = invalidTables.has(table.id);
     const group = svgElement("g", {
-      transform: tableTransform(table),
+      transform: itemTransform(table),
       "data-table-id": table.id,
       class: tableSelected ? "table selected" : "table"
     });
@@ -188,7 +190,7 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
       const studentId = assignments[seat.id];
       const name = studentsById.get(studentId);
       const seatName = seatNames.get(studentId);
-      if (seatName) addSeatName(group, table, seatIndex, seatName, measure);
+      if (seatName) addSeatName(group, table, seatIndex, seatName, measure, labelRotation);
       const fixed = selection.fixedSeats?.includes(seat.id);
       const selected = selection.seatId === seat.id;
       const label = `Tisch ${tableIndex + 1}, Platz ${seatIndex + 1} · ${name ?? "frei"}${fixed ? " (fixiert)" : ""}`;
@@ -225,7 +227,7 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
   });
   let selectedObject;
   for (const object of getRoomObjects(room)) {
-    const group = roomObjectGraphic(object);
+    const group = roomObjectGraphic(object, labelRotation);
     group.classList.toggle("placement-conflict", invalidObjects.has(object.id));
     if (object.id === selection.objectId) {
       group.classList.add("selected");
@@ -243,7 +245,7 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
 }
 
 export function connectRoomEditor(svg, {
-  getRoom, selectTable, selectTableArea, selectSeat, moveTables, rotateSelectedTable, showMoveError,
+  getRoom, selectTable, selectTableArea, selectSeat, moveTables, rotateSelection, showMoveError,
   getObjectToPlace, placeRoomObject, selectRoomObject, moveRoomObject
 }) {
   // Beim Ziehen bleibt der beim Antippen erfasste Abstand zur Tischecke erhalten.
@@ -327,7 +329,7 @@ export function connectRoomEditor(svg, {
     }
     drag.positions = items.map(({ group, table }) => {
       const position = { id: table.id, x: table.x + movement.x, y: table.y + movement.y };
-      group.setAttribute("transform", tableTransform(table, position.x, position.y));
+      group.setAttribute("transform", itemTransform({ ...table, ...position }));
       group.classList.toggle("invalid-drag-position", Boolean(movement.error));
       return position;
     });
@@ -341,7 +343,7 @@ export function connectRoomEditor(svg, {
 
   function restoreMovement(drag) {
     for (const { group, table, nextSibling } of [...drag.items].reverse()) {
-      group.setAttribute("transform", tableTransform(table));
+      group.setAttribute("transform", itemTransform(table));
       group.classList.remove("invalid-drag-position");
       if (drag.positions && group.parentNode === svg) svg.insertBefore(group, nextSibling);
     }
@@ -489,17 +491,17 @@ export function connectRoomEditor(svg, {
   svg.addEventListener("pointercancel", cancelDrag);
   svg.addEventListener("lostpointercapture", cancelDrag);
 
-  // Adams Mausradsteuerung dreht den ausgewählten Tisch in 90°-Schritten.
+  // Das Mausrad dreht das ausgewählte Objekt in 90°-Schritten.
   svg.addEventListener("wheel", event => {
     if (tableMoving || objectMoving || areaSelecting || getObjectToPlace() || event.ctrlKey || event.deltaY === 0) return;
-    const group = event.target.closest(".table.selected[data-table-id]");
-    if (!group || svg.querySelectorAll(".table.selected").length !== 1) return;
+    const selected = ".table.selected, .room-object.selected";
+    if (!event.target.closest(selected) || svg.querySelectorAll(selected).length !== 1) return;
 
     event.preventDefault();
     const now = performance.now();
     if (now - lastWheelTime < 250) return;
     lastWheelTime = now;
-    rotateSelectedTable(event.deltaY > 0 ? 90 : -90);
+    rotateSelection(event.deltaY > 0 ? 90 : -90);
   }, { passive: false });
 
   svg.addEventListener("click", event => {

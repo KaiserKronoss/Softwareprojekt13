@@ -21,6 +21,8 @@ const seatStudent = element("seat-student");
 const pairStudents = [element("pair-first"), element("pair-second")];
 const tableForm = element("table-form");
 const newTableForm = element("new-table-form");
+const roomObjectDirection = element("room-object-direction");
+const newBoardDirection = element("new-board-direction");
 const addObjectButton = element("add-object");
 const loadRoomForm = element("load-room-form");
 const classStorageForm = element("class-storage-form");
@@ -39,6 +41,7 @@ function undo() {
 
   const previousState = undoStack.pop();
 
+  if (state.className !== previousState.className) element("class-name").value = previousState.className;
   Object.assign(state, previousState);
 
   objectToPlace = undefined;
@@ -272,6 +275,7 @@ function syncRoomObjectForm() {
   element("room-object-title").textContent = `${label} bearbeiten`;
   element("room-object-width").value = object.width;
   element("room-object-height").value = object.height;
+  roomObjectDirection.value = object.rotation ?? 0;
   element("remove-room-object").textContent = `${label} entfernen`;
   showStatus("", false, element("room-object-feedback"));
 }
@@ -351,8 +355,9 @@ function tableFieldValues() {
 function confirmDiscardEditorDraft() {
   const object = selectedRoomObject();
   if (object && (element("room-object-width").valueAsNumber !== object.width
-      || element("room-object-height").valueAsNumber !== object.height)) {
-    return window.confirm('Ungespeicherte Objektmaße verwerfen? Mit „Maße übernehmen“ kannst du sie anwenden.');
+      || element("room-object-height").valueAsNumber !== object.height
+      || Number(roomObjectDirection.value) !== (object.rotation ?? 0))) {
+    return window.confirm('Ungespeicherte Tafeländerungen verwerfen? Mit „Tafel ändern“ kannst du sie übernehmen.');
   }
   return tableFieldValues() === savedTableFields
     || window.confirm('Ungespeicherte Tischänderungen verwerfen? Mit „Tisch ändern“ kannst du sie übernehmen.');
@@ -396,6 +401,18 @@ function updateStudentAction() {
 
 studentAction.addEventListener("change", updateStudentAction);
 updateStudentAction();
+
+element("rename-class").addEventListener("click", event => {
+  const form = element("class-form");
+  form.hidden = !form.hidden;
+  event.currentTarget.setAttribute("aria-expanded", !form.hidden);
+  if (!form.hidden) {
+    const name = element("class-name");
+    name.value = state.className;
+    showStatus("", false, form.querySelector(".form-feedback"));
+    name.focus();
+  }
+});
 
 onSubmit("class-form", () => {
   state.className = readName("class-name");
@@ -516,9 +533,17 @@ function cancelObjectPlacement() {
 }
 
 element("add-board").addEventListener("click", () => {
+  let board;
+  try {
+    board = fitRoomObject(state.room, { ...defaultBoard(state.room.widthCm), rotation: Number(newBoardDirection.value) });
+  } catch (error) {
+    showStatus(error.message, true, element("new-board-feedback"));
+    return;
+  }
   if (!selectTables([])) return;
+  showStatus("", false, element("new-board-feedback"));
   element("new-object-dialog").close();
-  objectToPlace = { ...defaultBoard(state.room.widthCm), id: "" };
+  objectToPlace = { ...board, id: "" };
   render();
   element("cancel-object-placement").focus();
 });
@@ -528,17 +553,28 @@ element("cancel-object-placement").addEventListener("click", () => {
   addObjectButton.focus();
 });
 
+function fitRoomObjectUpdate(object, changes) {
+  const updated = fitRoomObject(state.room, { ...object, ...changes });
+  const error = getRoomObjectPlacementError(state.room, updated);
+  if (error) throw new Error(error);
+  return updated;
+}
+
+function replaceRoomObject(object) {
+  state.room.objects = getRoomObjects(state.room).map(item => item.id === object.id ? object : item);
+}
+
 onSubmit("room-object-form", () => {
   const object = selectedRoomObject();
   if (!object) throw new Error("Bitte ein Raumobjekt auswählen.");
-  const updated = fitRoomObject(state.room, {
-    ...object, width: element("room-object-width").valueAsNumber, height: element("room-object-height").valueAsNumber
+  const updated = fitRoomObjectUpdate(object, {
+    width: element("room-object-width").valueAsNumber,
+    height: element("room-object-height").valueAsNumber,
+    rotation: Number(roomObjectDirection.value)
   });
-  const error = getRoomObjectPlacementError(state.room, updated);
-  if (error) throw new Error(error);
-  state.room.objects = getRoomObjects(state.room).map(item => item.id === object.id ? updated : item);
+  replaceRoomObject(updated);
   syncRoomObjectForm();
-  return "Maße übernommen.";
+  return "Tafel geändert.";
 });
 
 element("remove-room-object").addEventListener("click", () => {
@@ -587,7 +623,7 @@ connectRoomEditor(element("room-svg"), {
       return;
     }
     perform(() => {
-      state.room.objects = getRoomObjects(state.room).map(item => item.id === object.id ? object : item);
+      replaceRoomObject(object);
       setRoomObjectSelection(object.id);
       return `${ROOM_OBJECT_LABELS[object.type]} verschoben.`;
     }, element("room-object-feedback"));
@@ -604,7 +640,7 @@ connectRoomEditor(element("room-svg"), {
     if (selectTables(next)) render();
   },
   selectSeat,
-  rotateSelectedTable,
+  rotateSelection,
   showMoveError,
   moveTables(positions, warning) {
     const byId = new Map(positions.map(({ id, x, y }) => [id, { x, y }]));
@@ -758,16 +794,40 @@ function rotateSelectedTable(degrees) {
   showMoveError(warning);
 }
 
+function rotateSelection(degrees) {
+  const object = selectedRoomObject();
+  if (!object) {
+    rotateSelectedTable(degrees);
+    return;
+  }
+  const feedback = element("room-object-feedback");
+  showMoveError("");
+  const rotation = ((object.rotation ?? 0) + degrees + 360) % 360;
+  let rotated;
+  try {
+    rotated = fitRoomObjectUpdate(object, { rotation });
+  } catch (error) {
+    showStatus(error.message, true, feedback);
+    return;
+  }
+  if (!confirmDiscardEditorDraft()) return;
+  perform(() => {
+    replaceRoomObject(rotated);
+    syncRoomObjectForm();
+    return "Tafel gedreht.";
+  }, feedback);
+}
+
 document.addEventListener("keydown", event => {
   if (event.key === "Escape" && objectToPlace) {
     element("cancel-object-placement").click();
     return;
   }
-  if (event.key.toLowerCase() !== "r" || !selectedTableId() || event.repeat) return;
+  if (event.key.toLowerCase() !== "r" || !(selectedTableId() || selection.objectId) || event.repeat) return;
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.target.closest?.("input, textarea, select, [contenteditable], dialog")) return;
   event.preventDefault();
-  rotateSelectedTable(event.shiftKey ? -90 : 90);
+  rotateSelection(event.shiftKey ? -90 : 90);
 });
 
 element("remove-table").addEventListener("click", () => {
@@ -1039,6 +1099,10 @@ function connectClassLibrary(actions) {
 }
 
 element("print-btn").addEventListener("click", () => window.print());
+window.addEventListener("beforeprint", () => {
+  renderRoom(element("room-svg-flipped"), state.room, state.students, state.assignments,
+    { ...selection, fixedSeats: state.fixedSeats }, 180);
+});
 element("dismiss-app-error").addEventListener("click", () => {
   element("app-error").textContent = "";
   element("shuffle-btn").focus();
@@ -1063,6 +1127,11 @@ for (const form of [tableForm, newTableForm]) {
   width.addEventListener("input", () => syncTableWidthLimit(form));
   seatCount.addEventListener("change", () => syncTableWidthLimit(form));
 }
+for (const [value, label] of Object.entries({ ...DIRECTIONS, 0: "Nach oben", 180: "Nach unten" })) {
+  roomObjectDirection.add(new Option(label, value));
+  newBoardDirection.add(new Option(label, value));
+}
+newBoardDirection.addEventListener("change", () => showStatus("", false, element("new-board-feedback")));
 tableForm.addEventListener("input", updateTablePlacementFeedback);
 tableForm.addEventListener("change", updateTablePlacementFeedback);
 setTableDimensions(newTableForm, DEFAULT_TABLE);
