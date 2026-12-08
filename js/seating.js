@@ -331,7 +331,97 @@ function findSeatAssignment(students, availableSeats, fixedSeatsByStudent, wishP
   return toAssignments(bestSeats);
 }
 
-export function generateSeating(students, seats, {
+export function generateSeating(students, seats, options = {}) {
+  const assignments = generateBaseSeating(students, seats, options);
+  return options.preferMixedNeighbors
+    ? improveMixedNeighbors(students, seats, assignments, options)
+    : assignments;
+}
+
+function improveMixedNeighbors(students, seats, assignments, {
+  wishPairs = [], vetoPairs = [], coursePairs = [], fixedAssignments = {}
+}) {
+  const genders = new Map(students.filter(({ gender }) => gender === "M" || gender === "F")
+    .map(({ id, gender }) => [id, gender]));
+  if (new Set(genders.values()).size < 2) return assignments;
+
+  const seatsByStudent = assignedSeatsByStudent(assignments, seats);
+  const occupants = new Map([...seatsByStudent].map(([id, seat]) => [seat, id]));
+  const movable = students.map(({ id }) => id).filter(id => !Object.hasOwn(fixedAssignments, seatsByStudent.get(id).id));
+  const neighborPairs = [];
+  for (const [index, seat] of seats.entries()) {
+    for (let next = index + 1; next < seats.length; next++) {
+      if (areNeighborSeats(seat, seats[next])) neighborPairs.push([seat, seats[next]]);
+    }
+  }
+  if (!neighborPairs.length || !movable.length) return assignments;
+
+  const checks = new Map(movable.map(id => [id, []]));
+  function addChecks(pairs, allows) {
+    for (const [a, b] of pairs) {
+      checks.get(a)?.push([b, allows]);
+      checks.get(b)?.push([a, allows]);
+    }
+  }
+  addChecks(vetoPairs, (a, b) => !violatesVeto(a, b));
+  addChecks(coursePairs, (a, b) => !areNeighborSeats(a, b));
+  addChecks(wishPairs.filter(([a, b]) => areNeighborSeats(seatsByStudent.get(a), seatsByStudent.get(b))), areNeighborSeats);
+
+  function mixedNeighbors() {
+    return neighborPairs.reduce((count, [a, b]) => {
+      const first = genders.get(occupants.get(a));
+      const second = genders.get(occupants.get(b));
+      return count + Number(first !== undefined && second !== undefined && first !== second);
+    }, 0);
+  }
+
+  function exchange(id, from, to, other) {
+    seatsByStudent.set(id, to);
+    occupants.set(to, id);
+    if (other === undefined) occupants.delete(from);
+    else {
+      seatsByStudent.set(other, from);
+      occupants.set(from, other);
+    }
+  }
+
+  function canStay(id) {
+    return checks.get(id).every(([partner, allows]) => allows(seatsByStudent.get(id), seatsByStudent.get(partner)));
+  }
+
+  // Gleiche Reihenbelegung beibehalten, ebenso Fixierungen und bereits erfüllte Wünsche.
+  let score = mixedNeighbors();
+  for (;;) {
+    let best;
+    let bestScore = score;
+    const emptySeats = seats.filter(seat => !occupants.has(seat));
+    for (const [index, id] of movable.entries()) {
+      const from = seatsByStudent.get(id);
+      const targets = [
+        ...movable.slice(index + 1).map(other => seatsByStudent.get(other)),
+        ...emptySeats.filter(seat => seat.y === from.y)
+      ];
+      for (const to of targets) {
+        const other = occupants.get(to);
+        if (other !== undefined && genders.get(id) === genders.get(other)) continue;
+        exchange(id, from, to, other);
+        if (canStay(id) && (other === undefined || canStay(other))) {
+          const candidate = mixedNeighbors();
+          if (candidate > bestScore) {
+            bestScore = candidate;
+            best = { id, from, to, other };
+          }
+        }
+        exchange(id, to, from, other);
+      }
+    }
+    if (!best) return toAssignments(seatsByStudent);
+    exchange(best.id, best.from, best.to, best.other);
+    score = bestScore;
+  }
+}
+
+function generateBaseSeating(students, seats, {
   wishPairs = [], vetoPairs = [], coursePairs = [], fixedAssignments = {}
 } = {}) {
   if (seats.length < students.length) throw new Error("Es gibt nicht genug Sitze für alle Schüler.");

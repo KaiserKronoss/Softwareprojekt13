@@ -251,7 +251,7 @@
     <div class="dialog-tabs" role="tablist" aria-label="Schüler verwalten">
       <button id="student-list-tab" type="button" role="tab" aria-controls="student-list-panel" aria-selected="true">Schülerliste</button>
       <button id="student-pairs-tab" type="button" role="tab" aria-controls="student-pairs-panel" aria-selected="false" tabindex="-1">Wunsch- und Vetopaare</button>
-      <button id="student-courses-tab" type="button" role="tab" aria-controls="student-courses-panel" aria-selected="false" tabindex="-1">Kurse</button>
+      <button id="student-courses-tab" type="button" role="tab" aria-controls="student-courses-panel" aria-selected="false" tabindex="-1">Sitzregeln</button>
       <button id="class-storage-tab" type="button" role="tab" aria-controls="class-storage-panel" aria-selected="false" tabindex="-1">Klasse speichern/laden</button>
     </div>
     <div class="student-dialog-content">
@@ -274,7 +274,7 @@
         </form>
         <form id="excel-student-form" class="dialog-workflow" data-student-action="excel" hidden>
           <label>Excel-Datei<input id="excelFile" type="file" accept=".xlsx" aria-describedby="excel-help" required></label>
-          <p id="excel-help" class="hint">Die erste Zeile enthält Vorname, Name (oder Nachname) und optional Kurs, Qualität und Quantität. Formatiere die Notenspalten als Text und nutze --, -, 0, + oder ++.</p>
+          <p id="excel-help" class="hint">Die erste Zeile enthält Vorname, Name (oder Nachname) und optional Kurs, Geschlecht (M oder F), Qualität und Quantität. Formatiere die Notenspalten als Text und nutze --, -, 0, + oder ++.</p>
           <p id="excel-feedback" class="status form-feedback" role="status"></p>
           <button id="excel-student-submit" type="submit" class="dialog-workflow-submit">Schüler importieren</button>
         </form>
@@ -309,6 +309,8 @@
         <label class="check-label"><input id="separate-courses" type="checkbox"> Schüler aus demselben Kurs getrennt setzen</label>
         <p id="course-feedback" class="status form-feedback" role="status"></p>
         <p id="course-warning" class="error" role="status" hidden></p>
+        <label class="check-label"><input id="prefer-mixed-neighbors" type="checkbox"> M und F nach Möglichkeit nebeneinandersetzen</label>
+        <p id="mixed-neighbors-feedback" class="status form-feedback" role="status"></p>
       </section>
 
       <section id="class-storage-panel" class="dialog-workflow" role="tabpanel" aria-labelledby="class-storage-tab" hidden>

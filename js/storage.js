@@ -1,6 +1,6 @@
 // Projekt und gespeicherte Vorlagen liegen im Browser. JSON-Dateien lassen sich weitergeben.
 import { checkRoomSize, checkTableSize, defaultBoard, fitRoomObject, fitTablePosition, getSeats } from "./rooms.js";
-import { readStudentGrades } from "./students.js";
+import { readStudentGender, readStudentGrades } from "./students.js";
 
 const STORAGE_KEY = "sitzplan-generator";
 
@@ -65,6 +65,7 @@ export function readClass(data) {
       id: getId(student.id, studentIds, "eine Schüler-ID"),
       name: getName(student.name, "einen Schülernamen"),
       ...readStudentGrades(student),
+      ...readStudentGender(student.gender),
       ...(student.courses === undefined ? {} : {
         courses: getEntries(student.courses, "die Kurse").map(course => getName(course, "einen Kursnamen"))
       })
@@ -83,14 +84,16 @@ export function readClass(data) {
       return pair;
     });
   }
-  const { separateCourses = false } = data;
+  const { separateCourses = false, preferMixedNeighbors = false } = data;
   if (typeof separateCourses !== "boolean") invalid("die Kurstrennung");
-  return { className, students, wishPairs: readPairs(data.wishPairs), vetoPairs: readPairs(data.vetoPairs), separateCourses };
+  if (typeof preferMixedNeighbors !== "boolean") invalid("die gemischte Sitzverteilung");
+  return { className, students, wishPairs: readPairs(data.wishPairs), vetoPairs: readPairs(data.vetoPairs),
+    separateCourses, preferMixedNeighbors };
 }
 
 export function classData(project) {
-  const { className, students, wishPairs, vetoPairs, separateCourses } = project;
-  return { className, students, wishPairs, vetoPairs, separateCourses };
+  const { className, students, wishPairs, vetoPairs, separateCourses, preferMixedNeighbors } = project;
+  return { className, students, wishPairs, vetoPairs, separateCourses, preferMixedNeighbors };
 }
 
 function readProject(data) {

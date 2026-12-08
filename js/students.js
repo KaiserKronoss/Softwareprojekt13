@@ -5,6 +5,11 @@ export const STUDENT_GRADES = ["--", "-", "0", "+", "++"];
 export const STUDENT_GRADE_FIELDS = { qualityGrade: "Qualität", quantityGrade: "Quantität" };
 const LEGACY_GRADES = ["++", "+", "0", "0", "-", "--"];
 
+export function readStudentGender(value) {
+  const gender = typeof value === "string" ? value.trim().toUpperCase() : "";
+  return gender === "M" || gender === "F" ? { gender } : {};
+}
+
 export function legacyGradeToSymbol(grade) {
   return Number.isInteger(grade) ? LEGACY_GRADES[grade - 1] : undefined;
 }
@@ -35,10 +40,11 @@ export function renderStudents(listElement, students, assignments) {
     const item = document.createElement("li");
     const name = document.createElement("span");
     name.textContent = student.name;
-    if (student.courses?.length) {
-      const courses = document.createElement("small");
-      courses.textContent = ` · ${student.courses.join(", ")}`;
-      name.append(courses);
+    const details = [student.gender, ...(student.courses ?? [])].filter(Boolean);
+    if (details.length) {
+      const description = document.createElement("small");
+      description.textContent = ` · ${details.join(", ")}`;
+      name.append(description);
     }
     if (!seated.has(student.id)) name.classList.add("unseated");
 
@@ -76,7 +82,7 @@ export function addStudent(state, name, data = {}) {
   const grades = readStudentGrades(data);
   let number = state.students.length + 1;
   while (state.students.some(student => student.id === `student-${number}`)) number++;
-  state.students.push({ id: `student-${number}`, name, ...grades });
+  state.students.push({ id: `student-${number}`, name, ...grades, ...readStudentGender(data.gender) });
 }
 
 export function setStudentGrade(state, id, field, grade) {
@@ -114,6 +120,7 @@ export function importStudents(students, people) {
     }
 
     const grades = readStudentGrades(person);
+    const gender = readStudentGender(person.gender);
     const key = comparisonKey(fullName);
     let index = byName.get(key);
     if (index === -1) throw new Error(`Der Name „${fullName}“ ist mehrfach vorhanden und kann keinem Kurs eindeutig zugeordnet werden.`);
@@ -128,11 +135,12 @@ export function importStudents(students, people) {
     const student = draft.students[index];
     const courses = student.courses ?? [];
     const addCourse = courseKey && !courses.some(item => comparisonKey(item) === courseKey);
-    if (addCourse || Object.keys(grades).length) {
+    if (addCourse || Object.keys(grades).length || gender.gender) {
       draft.students[index] = {
         ...student,
         ...(addCourse ? { courses: [...courses, course] } : {}),
-        ...grades
+        ...grades,
+        ...gender
       };
     }
   }

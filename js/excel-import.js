@@ -2,7 +2,7 @@
  * Liest Namen, Kurse und Noten aus einer .xlsx-Datei
  * direkt im Browser, ohne externe Bibliotheken.
  */
-import { legacyGradeToSymbol, STUDENT_GRADE_FIELDS, STUDENT_GRADES } from "./students.js";
+import { legacyGradeToSymbol, readStudentGender, STUDENT_GRADE_FIELDS, STUDENT_GRADES } from "./students.js";
 
 const GRADE_COLUMNS = new Map([
   ["qualität", "qualityGrade"], ["qualitaet", "qualityGrade"],
@@ -159,7 +159,8 @@ export async function parseXlsx(arrayBuffer) {
 
     const kursKey = keys.find(k => k.toLowerCase() === "kurs");
     const kurs = kursKey ? cells[kursKey].value.trim() : "";
-    const person = { vorname, name, kurs };
+    const genderKey = keys.find(k => k.toLowerCase() === "geschlecht");
+    const person = { vorname, name, kurs, ...readStudentGender(cells[genderKey]?.value) };
     for (const [field, label] of Object.entries(STUDENT_GRADE_FIELDS)) {
       const key = keys.find(header => gradeColumn(header) === field);
       const legacyKey = !key && field === "qualityGrade" ? keys.find(header => gradeColumn(header) === "legacy") : undefined;
