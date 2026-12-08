@@ -212,3 +212,75 @@ test("the search finds neighboring seats across rotated snapped tables", () => {
     "a-right": "student-1", "b-right": "student-2"
   }, seats, wishPairs, []).wishes, wishPairs);
 });
+
+test("fills the front row first regardless of table order and shuffles students within it", () => {
+  const seats = getSeatsWithNeighbors({
+    tables: [doubleTable("rear", 100, 300), doubleTable("front", 100, 100)]
+  });
+  const frontStudents = students.slice(0, 2);
+  const first = useRandomValues([0], () => generateSeating(frontStudents, seats));
+  const second = useRandomValues([0.999], () => generateSeating(frontStudents, seats));
+
+  assert.deepEqual(Object.keys(first).sort(), ["front-left", "front-right"]);
+  assert.deepEqual(Object.keys(second).sort(), ["front-left", "front-right"]);
+  assert.notEqual(first["front-left"], second["front-left"]);
+});
+
+test("keeps a fixed rear placement and can pick either free seat at the same front depth", () => {
+  const seats = getSeatsWithNeighbors({
+    tables: [doubleTable("rear", 100, 300), doubleTable("front", 100, 100)]
+  });
+  const fixedAssignments = { "rear-left": "student-1" };
+  const generate = () => generateSeating(students.slice(0, 2), seats, { fixedAssignments });
+
+  assert.deepEqual(useRandomValues([0], generate), { ...fixedAssignments, "front-right": "student-2" });
+  assert.deepEqual(useRandomValues([0.999], generate), { ...fixedAssignments, "front-left": "student-2" });
+});
+
+test("uses a deeper row to avoid a veto and fills the remaining front seat", () => {
+  const seats = getSeatsWithNeighbors({
+    tables: [
+      doubleTable("rear", 100, 400),
+      doubleTable("middle", 100, 250),
+      doubleTable("front", 100, 100)
+    ]
+  });
+  const vetoPairs = [["student-1", "student-2"]];
+  const fixedAssignments = { "front-left": "student-1" };
+  const assignments = useRandomValues(Array(2100).fill(0.999), () => (
+    generateSeating(students.slice(0, 3), seats, { fixedAssignments, vetoPairs })
+  ));
+
+  assert.equal(assignments["front-left"], "student-1");
+  assert.equal(assignments["front-right"], "student-3");
+  assert.ok([assignments["middle-left"], assignments["middle-right"]].includes("student-2"));
+  assert.deepEqual(getSeatingConflicts(assignments, seats, [], vetoPairs).vetoes, []);
+});
+
+test("extends the seat selection when the front row alone cannot satisfy a veto", () => {
+  const seats = getSeatsWithNeighbors({
+    tables: [doubleTable("rear", 100, 300), doubleTable("front", 100, 100)]
+  });
+  const vetoPairs = [["student-1", "student-2"]];
+  const assignments = generateSeating(students.slice(0, 2), seats, { vetoPairs });
+  const occupied = Object.keys(assignments);
+
+  assert.equal(occupied.filter(id => id.startsWith("front-")).length, 1);
+  assert.equal(occupied.filter(id => id.startsWith("rear-")).length, 1);
+  assert.deepEqual(getSeatingConflicts(assignments, seats, [], vetoPairs).vetoes, []);
+});
+
+test("keeps the front seats occupied even if a wish could be met farther back", () => {
+  const seats = getSeatsWithNeighbors({
+    tables: [
+      doubleTable("rear", 100, 300),
+      doubleTable("front-a", 100, 100),
+      doubleTable("front-b", 300, 100)
+    ]
+  }).filter(seat => !["front-a-right", "front-b-right"].includes(seat.id));
+  const wishPairs = [["student-1", "student-2"]];
+  const assignments = generateSeating(students.slice(0, 2), seats, { wishPairs });
+
+  assert.deepEqual(Object.keys(assignments).sort(), ["front-a-left", "front-b-left"]);
+  assert.deepEqual(getSeatingConflicts(assignments, seats, wishPairs, []).wishes, wishPairs);
+});
