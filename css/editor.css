@@ -2,12 +2,18 @@
     position: relative;
 }
 
+@media screen {
+    .workspace {
+        margin: var(--layout-gutter);
+    }
+}
+
 #room-svg {
     display: block;
     flex: 1;
     width: 100%;
     min-height: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-md);
     cursor: crosshair;
     -webkit-user-select: none;
     user-select: none;
@@ -16,20 +22,21 @@
 
 .move-feedback {
     position: absolute;
-    inset: 12px auto auto 12px;
-    max-width: calc(100% - 24px);
+    inset: var(--space-3) auto auto var(--space-3);
+    max-width: calc(100% - 2 * var(--space-3));
     margin: 0;
-    padding: 8px 10px;
+    padding: var(--space-2) var(--space-3);
     background: var(--panel-background);
-    border: 1px solid var(--control-border);
-    border-radius: 6px;
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-overlay);
     pointer-events: none;
 }
 
 .room-border {
-    fill: var(--page-background);
+    fill: var(--room-background);
     stroke: var(--room-stroke);
-    stroke-width: 5;
+    stroke-width: 3;
 }
 
 .board {
@@ -37,7 +44,7 @@
 }
 
 .aula-object-surface {
-    fill: var(--secondary-background);
+    fill: var(--table-fill);
     stroke: var(--control-border);
     stroke-width: 1.5;
 }
@@ -111,6 +118,10 @@
     dominant-baseline: middle;
     font-weight: bold;
     pointer-events: none;
+}
+
+.table-grade {
+    font-weight: normal;
 }
 
 .table.selected .table-top {

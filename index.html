@@ -28,15 +28,15 @@
       <img class="tools-wordmark" src="./assets/sekimix-wordmark.png" alt="SekiMix" width="92" height="24">
     </span>
     <div class="tools-flow" role="group" aria-label="Sitzplan erstellen">
-      <button type="button" class="secondary" data-dialog="students-dialog" aria-haspopup="dialog" aria-controls="students-dialog">Schüler verwalten</button>
+      <button type="button" class="outline" data-dialog="students-dialog" aria-haspopup="dialog" aria-controls="students-dialog">Schüler verwalten</button>
       <span class="tools-flow-chevron" aria-hidden="true"></span>
-      <button type="button" class="secondary" data-dialog="room-dialog" aria-haspopup="dialog" aria-controls="room-dialog">Raum verwalten</button>
+      <button type="button" class="outline" data-dialog="room-dialog" aria-haspopup="dialog" aria-controls="room-dialog">Raum verwalten</button>
       <span class="tools-flow-chevron" aria-hidden="true"></span>
-      <button id="shuffle-btn" type="button" class="secondary">Schüler zufällig verteilen</button>
+      <button id="shuffle-btn" type="button">Schüler zufällig verteilen</button>
     </div>
     <div class="header-actions">
-      <button id="undo-btn" type="button" class="secondary">Rückgängig</button>
-      <button id="print-btn" type="button">Drucken / PDF</button>
+      <button id="undo-btn" type="button" class="outline">Rückgängig</button>
+      <button id="export-btn" type="button" class="outline" data-dialog="export-dialog" aria-haspopup="dialog" aria-controls="export-dialog">Export</button>
     </div>
     <p id="shuffle-feedback" class="status" role="status"></p>
   </nav>
@@ -45,7 +45,7 @@
     <aside class="editor-sidebar screen-only" aria-label="Raumobjekte und Sitzplätze bearbeiten">
       <div class="sidebar-content">
         <p class="hint selection-hint">Wähle etwas aus, oder:</p>
-        <button id="add-object" type="button" class="secondary" data-dialog="new-object-dialog" aria-haspopup="dialog" aria-controls="new-object-dialog">Objekt hinzufügen</button>
+        <button id="add-object" type="button" class="outline" data-dialog="new-object-dialog" aria-haspopup="dialog" aria-controls="new-object-dialog">Objekt hinzufügen</button>
         <div id="object-placement" hidden>
           <p id="object-placement-hint" class="hint" role="status"></p>
           <button id="cancel-object-placement" type="button" class="secondary">Abbrechen</button>
@@ -108,7 +108,8 @@
 
     <section class="workspace print-page" aria-label="Raumansicht">
       <img class="print-logo print-only" src="./assets/logolightmode.png" alt="SekiMix" width="48" height="48">
-      <svg id="room-svg" role="group" aria-label="Raumansicht mit Tischen, Sitzplätzen und Raumobjekten"></svg>
+      <svg id="room-svg" class="screen-only" role="group" aria-label="Raumansicht mit Tischen, Sitzplätzen und Raumobjekten"></svg>
+      <svg id="room-svg-print" class="print-only" role="group" aria-label="Raumansicht für den Export"></svg>
       <p id="move-feedback" class="move-feedback status form-feedback screen-only" role="status"></p>
     </section>
     <section class="print-page print-only" aria-label="Raumansicht mit gedrehten Beschriftungen">
@@ -117,25 +118,36 @@
     </section>
   </main>
 
+  <dialog id="export-dialog" class="screen-only" aria-labelledby="export-title">
+    <div class="dialog-header">
+      <h2 id="export-title">Export</h2>
+      <form method="dialog"><button type="submit" class="dialog-close" aria-label="Schließen">&times;</button></form>
+    </div>
+    <form id="export-form" class="dialog-workflow">
+      <label class="check-label"><input id="export-grades" type="checkbox"> Noten auf beiden PDF-Seiten anzeigen</label>
+      <button type="submit" class="dialog-workflow-submit">Drucken / PDF speichern</button>
+    </form>
+  </dialog>
+
   <dialog id="room-dialog" class="screen-only" aria-labelledby="room-settings-title">
     <div class="dialog-header">
       <h2 id="room-settings-title">Raum verwalten</h2>
-      <form method="dialog"><button type="submit" class="secondary" aria-label="Schließen">&times;</button></form>
+      <form method="dialog"><button type="submit" class="dialog-close" aria-label="Schließen">&times;</button></form>
     </div>
     <div class="dialog-tabs" role="tablist" aria-label="Raum verwalten">
-      <button id="room-data-tab" type="button" class="secondary" role="tab" aria-controls="room-data-panel" aria-selected="true">Raumdaten</button>
-      <button id="room-layout-tab" type="button" class="secondary" role="tab" aria-controls="room-layout-panel" aria-selected="false" tabindex="-1">Raumvorlagen</button>
-      <button id="room-load-tab" type="button" class="secondary" role="tab" aria-controls="room-load-panel" aria-selected="false" tabindex="-1">Raum laden</button>
-      <button id="room-save-tab" type="button" class="secondary" role="tab" aria-controls="room-save-panel" aria-selected="false" tabindex="-1">Raum speichern</button>
+      <button id="room-data-tab" type="button" role="tab" aria-controls="room-data-panel" aria-selected="true">Raumdaten</button>
+      <button id="room-layout-tab" type="button" role="tab" aria-controls="room-layout-panel" aria-selected="false" tabindex="-1">Raumvorlagen</button>
+      <button id="room-load-tab" type="button" role="tab" aria-controls="room-load-panel" aria-selected="false" tabindex="-1">Raum laden</button>
+      <button id="room-save-tab" type="button" role="tab" aria-controls="room-save-panel" aria-selected="false" tabindex="-1">Raum speichern</button>
     </div>
 
     <section id="room-data-panel" role="tabpanel" aria-labelledby="room-data-tab">
-      <form id="room-form" class="dialog-workflow">
-        <label>Raumname<input id="room-name" maxlength="120" required></label>
+      <form id="room-form" class="dialog-workflow form-grid">
+        <label class="span-all">Raumname<input id="room-name" maxlength="120" required></label>
         <label>Breite (cm)<input id="room-width" type="number" min="100" max="5000" step="any" required></label>
         <label>Tiefe (cm)<input id="room-height" type="number" min="100" max="5000" step="any" required></label>
-        <p class="status form-feedback" role="status"></p>
-        <button type="submit" class="dialog-workflow-submit">Raumdaten übernehmen</button>
+        <p class="status form-feedback span-all" role="status"></p>
+        <button type="submit" class="dialog-workflow-submit span-all">Raumdaten übernehmen</button>
       </form>
     </section>
 
@@ -147,10 +159,10 @@
             <option value="675x840">B-Trakt · 6,75m x 8,4m</option>
             <option value="700x800">H-Trakt · 7m x 8m</option>
             <option value="800x650">H 0.05 / H 006 · 8m x 6,5m</option>
-            <option value="1600x660">H 0.05 + H 0.06 · 16m x 6,6m</option>
+            <option value="1600x650">H 0.05 + H 0.06 · 16m x 6,5m</option>
             <option value="670x950">Kunst · 6,7m x 9,5m</option>
             <option value="950x800">D-Trakt · 9,5m x 8m</option>
-            <option value="900x600">E-Trakt · 9m x 6m</option>
+            <option value="600x900">E-Trakt · 6m x 9m</option>
           </select>
         </label>
         <label>Tischanordnung
@@ -199,12 +211,12 @@
   <dialog id="new-object-dialog" class="screen-only" aria-labelledby="new-object-title">
     <div class="dialog-header">
       <h2 id="new-object-title">Objekt hinzufügen</h2>
-      <form method="dialog"><button type="submit" class="secondary" aria-label="Schließen">&times;</button></form>
+      <form method="dialog"><button type="submit" class="dialog-close" aria-label="Schließen">&times;</button></form>
     </div>
     <div class="dialog-tabs" role="tablist" aria-label="Objekttyp">
-      <button id="new-table-tab" type="button" class="secondary" role="tab" aria-controls="new-table-panel" aria-selected="true">Tisch</button>
-      <button id="new-board-tab" type="button" class="secondary" role="tab" aria-controls="new-board-panel" aria-selected="false" tabindex="-1">Tafel</button>
-      <button id="new-aula-object-tab" type="button" class="secondary" role="tab" aria-controls="new-aula-object-panel" aria-selected="false" tabindex="-1">Aula-Objekt</button>
+      <button id="new-table-tab" type="button" role="tab" aria-controls="new-table-panel" aria-selected="true">Tisch</button>
+      <button id="new-board-tab" type="button" role="tab" aria-controls="new-board-panel" aria-selected="false" tabindex="-1">Tafel</button>
+      <button id="new-aula-object-tab" type="button" role="tab" aria-controls="new-aula-object-panel" aria-selected="false" tabindex="-1">Aula-Objekt</button>
     </div>
     <section id="new-table-panel" role="tabpanel" aria-labelledby="new-table-tab">
       <form id="new-table-form" class="form-grid">
@@ -214,8 +226,8 @@
         <label>Tiefe (cm)<input name="height" type="number" min="30" step="any" required></label>
         <label class="span-all">Richtung<select name="rotation"></select></label>
         <p id="new-table-width-hint" class="hint span-all">Mindestens 46 cm für einen Platz, 92 cm für zwei Plätze.</p>
-        <div class="actions span-all"><button type="submit">Hinzufügen</button></div>
         <p class="status form-feedback span-all" role="status"></p>
+        <button type="submit" class="dialog-workflow-submit span-all">Hinzufügen</button>
       </form>
     </section>
     <section id="new-board-panel" class="dialog-workflow" role="tabpanel" aria-labelledby="new-board-tab" hidden>
@@ -234,13 +246,13 @@
   <dialog id="students-dialog" class="screen-only" aria-labelledby="students-title">
     <div class="dialog-header">
       <h2 id="students-title">Schüler verwalten</h2>
-      <form method="dialog"><button type="submit" class="secondary" aria-label="Schließen">&times;</button></form>
+      <form method="dialog"><button type="submit" class="dialog-close" aria-label="Schließen">&times;</button></form>
     </div>
     <div class="dialog-tabs" role="tablist" aria-label="Schüler verwalten">
-      <button id="student-list-tab" type="button" class="secondary" role="tab" aria-controls="student-list-panel" aria-selected="true">Schülerliste</button>
-      <button id="student-pairs-tab" type="button" class="secondary" role="tab" aria-controls="student-pairs-panel" aria-selected="false" tabindex="-1">Wunsch- und Vetopaare</button>
-      <button id="student-courses-tab" type="button" class="secondary" role="tab" aria-controls="student-courses-panel" aria-selected="false" tabindex="-1">Kurse</button>
-      <button id="class-storage-tab" type="button" class="secondary" role="tab" aria-controls="class-storage-panel" aria-selected="false" tabindex="-1">Klasse speichern/laden</button>
+      <button id="student-list-tab" type="button" role="tab" aria-controls="student-list-panel" aria-selected="true">Schülerliste</button>
+      <button id="student-pairs-tab" type="button" role="tab" aria-controls="student-pairs-panel" aria-selected="false" tabindex="-1">Wunsch- und Vetopaare</button>
+      <button id="student-courses-tab" type="button" role="tab" aria-controls="student-courses-panel" aria-selected="false" tabindex="-1">Kurse</button>
+      <button id="class-storage-tab" type="button" role="tab" aria-controls="class-storage-panel" aria-selected="false" tabindex="-1">Klasse speichern/laden</button>
     </div>
     <div class="student-dialog-content">
       <section id="student-list-panel" class="dialog-workflow" role="tabpanel" aria-labelledby="student-list-tab">
@@ -262,13 +274,13 @@
         </form>
         <form id="excel-student-form" class="dialog-workflow" data-student-action="excel" hidden>
           <label>Excel-Datei<input id="excelFile" type="file" accept=".xlsx" aria-describedby="excel-help" required></label>
-          <p id="excel-help" class="hint">Spaltenüberschriften in der ersten Zeile: Vorname, Name oder Nachname und optional Kurs.</p>
+          <p id="excel-help" class="hint">Die erste Zeile enthält Vorname, Name (oder Nachname) und optional Kurs, Qualität und Quantität. Formatiere die Notenspalten als Text und nutze --, -, 0, + oder ++.</p>
           <p id="excel-feedback" class="status form-feedback" role="status"></p>
           <button id="excel-student-submit" type="submit" class="dialog-workflow-submit">Schüler importieren</button>
         </form>
       </section>
 
-      <section id="student-pairs-panel" role="tabpanel" aria-labelledby="student-pairs-tab" hidden>
+      <section id="student-pairs-panel" class="dialog-workflow" role="tabpanel" aria-labelledby="student-pairs-tab" hidden>
         <form id="pair-form" class="dialog-workflow">
           <label>Typ<select id="pair-type">
             <option value="wishPairs">Wunschpaar</option>

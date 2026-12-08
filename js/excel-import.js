@@ -1,7 +1,19 @@
 /**
- * Aus dem bereitgestellten Snippet: Liest Namen und Kurse aus einer .xlsx-Datei
+ * Liest Namen, Kurse und Noten aus einer .xlsx-Datei
  * direkt im Browser, ohne externe Bibliotheken.
  */
+import { legacyGradeToSymbol, STUDENT_GRADE_FIELDS, STUDENT_GRADES } from "./students.js";
+
+const GRADE_COLUMNS = new Map([
+  ["qualität", "qualityGrade"], ["qualitaet", "qualityGrade"],
+  ["quantität", "quantityGrade"], ["quantitaet", "quantityGrade"],
+  ["note", "legacy"], ["noten", "legacy"]
+]);
+
+function gradeColumn(header) {
+  return GRADE_COLUMNS.get(header?.normalize("NFC").toLowerCase());
+}
+
 export async function parseXlsx(arrayBuffer) {
   const view = new DataView(arrayBuffer);
   const files = new Map();
@@ -102,47 +114,68 @@ export async function parseXlsx(arrayBuffer) {
   if (!sheetXml) throw new Error("Das erste Tabellenblatt fehlt in der Excel-Datei.");
   const rows = parseXml(sheetXml).getElementsByTagNameNS("*", "row");
   const dataRows = [];
-  const headers = {};
+  const headers = Object.create(null);
 
   // 4. Zeilen und Zellen durchgehen.
   for (let i = 0; i < rows.length; i++) {
     const cNodes = rows[i].getElementsByTagNameNS("*", "c");
-    const rowData = {};
+    const rowData = Object.create(null);
     for (let j = 0; j < cNodes.length; j++) {
       const c = cNodes[j];
       const r = c.getAttribute("r"); // z.B. A1, B1
       const t = c.getAttribute("t");
       const vNode = c.getElementsByTagNameNS("*", "v")[0];
-      if (!r || t === "e" || (!vNode && t !== "inlineStr")) continue;
+      if (!r || (!vNode && t !== "inlineStr")) continue;
+
+      const colLetter = r.replace(/[0-9]/g, "");
+      if (t === "e" && !gradeColumn(headers[colLetter])) continue;
 
       let val = t === "inlineStr" ? getText(c) : vNode.textContent;
       if (t === "s") val = sharedStrings[parseInt(val, 10)] || "";
-      const colLetter = r.replace(/[0-9]/g, "");
-      rowData[colLetter] = val;
+      rowData[colLetter] = { value: val, type: t };
     }
     if (i === 0) {
       // Erste Zeile als Kopfzeile interpretieren.
-      for (const col in rowData) headers[col] = rowData[col].trim();
+      for (const col in rowData) headers[col] = rowData[col].value.trim();
     } else {
-      const obj = {};
+      const cells = Object.create(null);
       for (const col in rowData) {
         const headerName = headers[col];
-        if (headerName) obj[headerName] = rowData[col];
+        if (headerName) cells[headerName] = rowData[col];
       }
-      dataRows.push(obj);
+      dataRows.push({ cells, rowNumber: rows[i].getAttribute("r") || i + 1 });
     }
   }
 
-  // 5. Namen und die optionale Kursangabe auslesen.
+  // 5. Zeilen mit Namen und Kursangaben übernehmen und die optionalen Noten prüfen.
   const personen = [];
-  dataRows.forEach(row => {
-    const vornameKey = Object.keys(row).find(k => k.toLowerCase().includes("vorname"));
-    const nameKey = Object.keys(row).find(k => k.toLowerCase() === "name" || k.toLowerCase().includes("nachname"));
-    const kursKey = Object.keys(row).find(k => k.toLowerCase() === "kurs");
-    const vorname = vornameKey ? row[vornameKey].trim() : "";
-    const name = nameKey ? row[nameKey].trim() : "";
-    const kurs = kursKey ? row[kursKey].trim() : "";
-    if (vorname || name) personen.push({ vorname, name, kurs });
-  });
+  for (const { cells, rowNumber } of dataRows) {
+    const keys = Object.keys(cells);
+    const vornameKey = keys.find(k => k.toLowerCase().includes("vorname"));
+    const nameKey = keys.find(k => k.toLowerCase() === "name" || k.toLowerCase().includes("nachname"));
+    const vorname = vornameKey ? cells[vornameKey].value.trim() : "";
+    const name = nameKey ? cells[nameKey].value.trim() : "";
+    if (!vorname && !name) continue;
+
+    const kursKey = keys.find(k => k.toLowerCase() === "kurs");
+    const kurs = kursKey ? cells[kursKey].value.trim() : "";
+    const person = { vorname, name, kurs };
+    for (const [field, label] of Object.entries(STUDENT_GRADE_FIELDS)) {
+      const key = keys.find(header => gradeColumn(header) === field);
+      const legacyKey = !key && field === "qualityGrade" ? keys.find(header => gradeColumn(header) === "legacy") : undefined;
+      const gradeKey = key ?? legacyKey;
+      if (!gradeKey) continue;
+      const gradeCell = cells[gradeKey];
+      const value = gradeCell.value.trim();
+      if (!value) continue;
+      const grade = legacyKey && !STUDENT_GRADES.includes(value)
+        ? legacyGradeToSymbol(Number(value.replace(",", "."))) : value;
+      if (gradeCell.type === "e" || gradeCell.type === "b" || !STUDENT_GRADES.includes(grade)) {
+        throw new Error(`Ungültige Note für ${label} in Excel-Zeile ${rowNumber}. Erlaubt sind --, -, 0, + und ++.`);
+      }
+      person[field] = grade;
+    }
+    personen.push(person);
+  }
   return personen;
 }

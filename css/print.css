@@ -51,6 +51,10 @@
         object-fit: contain;
     }
 
+    .print-page + .print-page .print-logo {
+        transform: rotate(180deg);
+    }
+
     .print-page > svg {
         display: block;
         width: 100%;
@@ -58,12 +62,12 @@
         break-inside: avoid;
     }
 
-    :is(#room-svg, #room-svg-flipped) .table-top {
+    :is(#room-svg-print, #room-svg-flipped) .table-top {
         stroke: var(--table-stroke);
         stroke-width: 2;
     }
 
-    :is(#room-svg, #room-svg-flipped) .chair {
+    :is(#room-svg-print, #room-svg-flipped) .chair {
         stroke: var(--chair-stroke);
         stroke-width: 6;
     }

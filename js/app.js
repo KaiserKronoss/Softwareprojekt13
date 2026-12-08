@@ -1,6 +1,6 @@
 // Einstiegspunkt: verbindet die Fachmodule mit Formularen und Raumansicht.
 import { state } from "../data/empty-project.js";
-import { renderStudents, addStudent, removeStudent, importStudents, getCoursePairs } from "./students.js";
+import { renderStudents, addStudent, removeStudent, setStudentGrade, importStudents, getCoursePairs } from "./students.js";
 import { parseXlsx } from "./excel-import.js";
 import {
   addRoomObject, addTables, aulaObjectImage, createLayout, defaultBoard, DEFAULT_TABLE, DIRECTIONS, fitRoomObject,
@@ -443,6 +443,21 @@ element("clear-class").addEventListener("click", () => {
     return "Klassenliste geleert.";
   }, element("class-feedback"));
   studentAction.focus();
+});
+
+studentList.addEventListener("change", event => {
+  const select = event.target.closest("select[data-grade-field]");
+  if (!select) return;
+  const { studentId, gradeField } = select.dataset;
+  const grade = select.value || undefined;
+  const scrollTop = studentList.scrollTop;
+  perform(() => {
+    setStudentGrade(state, studentId, gradeField, grade);
+    return grade === undefined ? "Note entfernt." : "Note gespeichert.";
+  }, element("class-feedback"));
+  studentList.scrollTop = scrollTop;
+  const fieldSelector = `select[data-student-id="${CSS.escape(studentId)}"][data-grade-field="${CSS.escape(gradeField)}"]`;
+  studentList.querySelector(fieldSelector)?.focus({ preventScroll: true });
 });
 
 studentList.addEventListener("click", event => {
@@ -1141,10 +1156,18 @@ function connectClassLibrary(actions) {
   });
 }
 
-element("print-btn").addEventListener("click", () => window.print());
+element("export-form").addEventListener("submit", event => {
+  event.preventDefault();
+  element("export-dialog").close();
+  window.print();
+});
 window.addEventListener("beforeprint", () => {
+  const includeGrades = element("export-grades").checked;
+  const printSelection = { ...selection, fixedSeats: state.fixedSeats };
+  renderRoom(element("room-svg-print"), state.room, state.students, state.assignments,
+    printSelection, { includeGrades });
   renderRoom(element("room-svg-flipped"), state.room, state.students, state.assignments,
-    { ...selection, fixedSeats: state.fixedSeats }, 180);
+    printSelection, { includeGrades, labelRotation: 180 });
 });
 element("dismiss-app-error").addEventListener("click", () => {
   element("app-error").textContent = "";

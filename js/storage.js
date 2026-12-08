@@ -1,5 +1,6 @@
 // Projekt und gespeicherte Vorlagen liegen im Browser. JSON-Dateien lassen sich weitergeben.
 import { checkRoomSize, checkTableSize, defaultBoard, fitRoomObject, fitTablePosition, getSeats } from "./rooms.js";
+import { readStudentGrades } from "./students.js";
 
 const STORAGE_KEY = "sitzplan-generator";
 
@@ -63,6 +64,7 @@ export function readClass(data) {
     return {
       id: getId(student.id, studentIds, "eine Schüler-ID"),
       name: getName(student.name, "einen Schülernamen"),
+      ...readStudentGrades(student),
       ...(student.courses === undefined ? {} : {
         courses: getEntries(student.courses, "die Kurse").map(course => getName(course, "einen Kursnamen"))
       })

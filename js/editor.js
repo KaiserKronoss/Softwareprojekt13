@@ -3,11 +3,13 @@ import {
   aulaObjectImage, CHAIR_RADIUS, fitRoomObject, getRoomObjectPlacementError, getRoomObjects, getRoomPlacementConflicts,
   getTabletopBounds, ROOM_OBJECT_TYPES, snapTableMovement
 } from "./rooms.js";
+import { STUDENT_GRADE_FIELDS } from "./students.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const CHAIR_HALF_LENGTH = 16;
 const CHAIR_LINE_OFFSET_Y = -18;
 const NAME_FONT_SIZE = 12;
+const GRADE_FONT_SIZE = 10;
 const NAME_LINE_HEIGHT = 1.15;
 const NAME_PADDING = 4;
 
@@ -151,33 +153,45 @@ function fitSeatName(name, width, height, measure) {
   return { lines, fontSize };
 }
 
-function addSeatName(group, table, seatIndex, name, measure, labelRotation) {
+function addSeatLabels(group, table, seatIndex, name, gradeLines, measure, labelRotation) {
   const seatWidth = table.width / table.seats.length;
   const centerX = (seatIndex + 0.5) * seatWidth;
   const centerY = table.height / 2;
   const quarterTurn = table.rotation % 180 !== 0;
   const width = quarterTurn ? table.height : seatWidth;
   const height = quarterTurn ? seatWidth : table.height;
-  const { lines, fontSize } = fitSeatName(name, width, height, measure);
+  const gradeFontSize = gradeLines.length ? Math.min(
+    GRADE_FONT_SIZE,
+    (height - 2 * NAME_PADDING) / (2 * gradeLines.length * NAME_LINE_HEIGHT),
+    ...gradeLines.map(line => NAME_FONT_SIZE * (width - 2 * NAME_PADDING) / measure.measureText(line).width)
+  ) : 0;
+  const gradeHeight = gradeFontSize * NAME_LINE_HEIGHT * gradeLines.length;
+  const { lines, fontSize } = fitSeatName(name, width, height - gradeHeight, measure);
   const transform = `rotate(${labelRotation - table.rotation}, ${centerX}, ${centerY})`;
-  const lineHeight = fontSize * NAME_LINE_HEIGHT;
-  const firstLineY = centerY - (lines.length - 1) * lineHeight / 2;
-  lines.forEach((line, index) => {
-    addText(group, line, {
-      x: centerX, y: firstLineY + index * lineHeight, transform,
-      class: "table-label", "font-size": fontSize, "aria-hidden": true
-    });
-  });
+  let top = centerY - (lines.length * fontSize * NAME_LINE_HEIGHT + gradeHeight) / 2;
+  for (const [labels, size, className] of [
+    [lines, fontSize, "table-label"], [gradeLines, gradeFontSize, "table-label table-grade"]
+  ]) {
+    const lineHeight = size * NAME_LINE_HEIGHT;
+    for (const label of labels) {
+      addText(group, label, {
+        x: centerX, y: top + lineHeight / 2, transform,
+        class: className, "font-size": size, "aria-hidden": true
+      });
+      top += lineHeight;
+    }
+  }
 }
 
-export function renderRoom(svg, room, students, assignments = {}, selection = {}, labelRotation = 0) {
+export function renderRoom(svg, room, students, assignments = {}, selection = {}, { labelRotation = 0, includeGrades = false } = {}) {
   const selectedTables = new Set(selection.tableIds);
   const selectedGroups = new Map();
   let selectedSeatTable;
   const { tableIds: invalidTables, objectIds: invalidObjects } = getRoomPlacementConflicts(room);
   svg.replaceChildren();
   svg.setAttribute("viewBox", `0 0 ${room.widthCm} ${room.heightCm}`);
-  const studentsById = new Map(students.map(student => [student.id, student.name]));
+  const studentsById = new Map(students.map(student => [student.id, student]));
+  const gradeFields = includeGrades ? Object.entries(STUDENT_GRADE_FIELDS) : [];
   const seatNames = getSeatNames(students);
   const measure = document.createElement("canvas").getContext("2d");
   measure.font = `bold ${NAME_FONT_SIZE}px ${getComputedStyle(svg).fontFamily}`;
@@ -202,12 +216,16 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
     let selectedChair;
     table.seats.forEach((seat, seatIndex) => {
       const studentId = assignments[seat.id];
-      const name = studentsById.get(studentId);
+      const student = studentsById.get(studentId);
       const seatName = seatNames.get(studentId);
-      if (seatName) addSeatName(group, table, seatIndex, seatName, measure, labelRotation);
+      if (seatName) {
+        const gradeLines = gradeFields.filter(([field]) => student[field] !== undefined)
+          .map(([field, label]) => `${label} ${student[field]}`);
+        addSeatLabels(group, table, seatIndex, seatName, gradeLines, measure, labelRotation);
+      }
       const fixed = selection.fixedSeats?.includes(seat.id);
       const selected = selection.seatId === seat.id;
-      const label = `Tisch ${tableIndex + 1}, Platz ${seatIndex + 1} · ${name ?? "frei"}${fixed ? " (fixiert)" : ""}`;
+      const label = `Tisch ${tableIndex + 1}, Platz ${seatIndex + 1} · ${student?.name ?? "frei"}${fixed ? " (fixiert)" : ""}`;
       const chair = svgElement("g", {
         transform: `translate(${seat.x} ${seat.y})`,
         "data-seat-id": seat.id,

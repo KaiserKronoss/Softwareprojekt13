@@ -225,13 +225,12 @@ python3 -m http.server 8000
 
 Anschließend im Browser `http://localhost:8000` aufrufen.
 
-- In der Klassenliste Namen hinzufügen oder eine `.xlsx`-Datei importieren.
+- In der Klassenliste Namen hinzufügen oder eine `.xlsx`-Datei importieren. Die optionale Spalte **Kurs** ordnet die Schüler ihren Kursen zu. Die Spalten **Qualität** und **Quantität** übernehmen Noten als `--`, `-`, `0`, `+` oder `++`.
 - Unter **Raum und Vorlagen** Raummaße und eine Tischanordnung wählen.
   Tische lassen sich einzeln hinzufügen, ziehen und drehen.
 - Unter **Wunsch- und Vetopaare** Regeln anlegen. Über einen Stuhl oder das
   Sitzplatzmenü kannst du Personen platzieren, tauschen und fixieren.
-- **Zufällig verteilen** füllt die übrigen Plätze. **Drucken / PDF** öffnet den
-  Browserdialog mit der Option, den Plan als PDF zu speichern.
+- **Zufällig verteilen** füllt die übrigen Plätze. Unter **Export** kann der Sitzplan mit oder ohne Noten gedruckt oder als PDF gespeichert werden.
 - Unter **Speichern und Dateien** kannst du Räume und Klassenlisten im Browser
   ablegen oder als JSON-Dateien austauschen. Der aktuelle Sitzplan wird bei
   Änderungen automatisch gespeichert.

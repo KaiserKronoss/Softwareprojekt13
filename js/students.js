@@ -1,6 +1,33 @@
 // Team A: Schülerliste, Hinzufügen und Entfernen.
 import { clearSeat } from "./seating.js";
 
+export const STUDENT_GRADES = ["--", "-", "0", "+", "++"];
+export const STUDENT_GRADE_FIELDS = { qualityGrade: "Qualität", quantityGrade: "Quantität" };
+const LEGACY_GRADES = ["++", "+", "0", "0", "-", "--"];
+
+export function legacyGradeToSymbol(grade) {
+  return Number.isInteger(grade) ? LEGACY_GRADES[grade - 1] : undefined;
+}
+
+function checkGrade(field, grade) {
+  if (grade !== undefined && !STUDENT_GRADES.includes(grade)) {
+    throw new Error(`Ungültige Note für ${STUDENT_GRADE_FIELDS[field]}. Erlaubt sind --, -, 0, + und ++.`);
+  }
+}
+
+export function readStudentGrades(data) {
+  const grades = {};
+  for (const field of Object.keys(STUDENT_GRADE_FIELDS)) {
+    let grade = data[field];
+    if (field === "qualityGrade" && grade === undefined && data.grade !== undefined) {
+      grade = legacyGradeToSymbol(data.grade) ?? data.grade;
+    }
+    checkGrade(field, grade);
+    if (grade !== undefined) grades[field] = grade;
+  }
+  return grades;
+}
+
 export function renderStudents(listElement, students, assignments) {
   listElement.replaceChildren();
   const seated = new Set(Object.values(assignments));
@@ -14,24 +41,53 @@ export function renderStudents(listElement, students, assignments) {
       name.append(courses);
     }
     if (!seated.has(student.id)) name.classList.add("unseated");
+
+    const grades = document.createElement("div");
+    grades.className = "student-grades";
+    for (const [field, label] of Object.entries(STUDENT_GRADE_FIELDS)) {
+      const gradeLabel = document.createElement("label");
+      gradeLabel.className = "student-grade";
+      gradeLabel.textContent = label;
+      const grade = document.createElement("select");
+      grade.dataset.studentId = student.id;
+      grade.dataset.gradeField = field;
+      grade.setAttribute("aria-label", `${label} für ${student.name}`);
+      grade.append(new Option("Keine Auswahl", ""), ...STUDENT_GRADES.map(value => new Option(value, value)));
+      grade.value = student[field] ?? "";
+      gradeLabel.append(grade);
+      grades.append(gradeLabel);
+    }
+
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "row-remove";
     remove.dataset.studentId = student.id;
     remove.setAttribute("aria-label", `${student.name} entfernen`);
     remove.textContent = "×";
-    item.append(name, remove);
+    item.append(name, grades, remove);
     listElement.append(item);
   }
 }
 
-export function addStudent(state, name) {
+export function addStudent(state, name, data = {}) {
   name = name.trim();
   if (!name) throw new Error("Bitte einen Namen eingeben.");
   if (name.length > 120) throw new Error("Ein Name darf höchstens 120 Zeichen haben.");
+  const grades = readStudentGrades(data);
   let number = state.students.length + 1;
   while (state.students.some(student => student.id === `student-${number}`)) number++;
-  state.students.push({ id: `student-${number}`, name });
+  state.students.push({ id: `student-${number}`, name, ...grades });
+}
+
+export function setStudentGrade(state, id, field, grade) {
+  if (!Object.hasOwn(STUDENT_GRADE_FIELDS, field)) throw new Error("Notenfeld nicht gefunden.");
+  checkGrade(field, grade);
+  const index = state.students.findIndex(student => student.id === id);
+  if (index === -1) throw new Error("Schüler nicht gefunden.");
+  const updated = { ...state.students[index] };
+  if (grade === undefined) delete updated[field];
+  else updated[field] = grade;
+  state.students = state.students.with(index, updated);
 }
 
 function comparisonKey(value) {
@@ -49,13 +105,15 @@ export function importStudents(students, people) {
     }
   }
 
-  for (const { vorname, name, kurs } of people) {
+  for (const person of people) {
+    const { vorname, name, kurs } = person;
     const fullName = `${vorname} ${name}`.trim();
     if (!isCourseList) {
-      addStudent(draft, fullName);
+      addStudent(draft, fullName, person);
       continue;
     }
 
+    const grades = readStudentGrades(person);
     const key = comparisonKey(fullName);
     let index = byName.get(key);
     if (index === -1) throw new Error(`Der Name „${fullName}“ ist mehrfach vorhanden und kann keinem Kurs eindeutig zugeordnet werden.`);
@@ -65,13 +123,17 @@ export function importStudents(students, people) {
       byName.set(key, index);
     }
     const course = kurs?.trim();
-    if (!course) continue;
-    if (course.length > 120) throw new Error("Ein Kursname darf höchstens 120 Zeichen haben.");
-    const courseKey = comparisonKey(course);
+    if (course?.length > 120) throw new Error("Ein Kursname darf höchstens 120 Zeichen haben.");
+    const courseKey = comparisonKey(course ?? "");
     const student = draft.students[index];
     const courses = student.courses ?? [];
-    if (!courses.some(item => comparisonKey(item) === courseKey)) {
-      draft.students[index] = { ...student, courses: [...courses, course] };
+    const addCourse = courseKey && !courses.some(item => comparisonKey(item) === courseKey);
+    if (addCourse || Object.keys(grades).length) {
+      draft.students[index] = {
+        ...student,
+        ...(addCourse ? { courses: [...courses, course] } : {}),
+        ...grades
+      };
     }
   }
   return draft.students;
