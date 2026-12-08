@@ -27,6 +27,14 @@ function addText(parent, text, attributes) {
   parent.append(element);
 }
 
+export function createRoomTemplatePreview(room) {
+  const preview = svgElement("svg", {
+    class: "room-template-preview", width: 56, height: 40, "aria-hidden": true, focusable: false
+  });
+  renderRoom(preview, room, []);
+  return preview;
+}
+
 function itemTransform({ x, y, width, height, rotation = 0 }) {
   return `translate(${x} ${y}) rotate(${rotation}, ${width / 2}, ${height / 2})`;
 }
@@ -234,9 +242,10 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
 
       const title = svgElement("title");
       title.textContent = label;
+      const hitTop = Math.min(-CHAIR_RADIUS, table.height / 2 - seat.y);
       chair.append(title, svgElement("rect", {
-        x: -CHAIR_RADIUS, y: -CHAIR_RADIUS,
-        width: 2 * CHAIR_RADIUS, height: 2 * CHAIR_RADIUS, fill: "transparent"
+        x: -CHAIR_RADIUS, y: hitTop,
+        width: 2 * CHAIR_RADIUS, height: CHAIR_RADIUS - hitTop, fill: "transparent"
       }), svgElement("line", {
         x1: -CHAIR_HALF_LENGTH, y1: CHAIR_LINE_OFFSET_Y,
         x2: CHAIR_HALF_LENGTH, y2: CHAIR_LINE_OFFSET_Y, class: "chair"

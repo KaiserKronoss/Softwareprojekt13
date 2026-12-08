@@ -15,11 +15,11 @@
   <main class="app-layout">
     <nav class="tools-bar screen-only" aria-label="Sitzplan-Werkzeuge">
       <div class="tools-flow" role="group" aria-label="Sitzplan erstellen">
-        <button type="button" class="outline" data-dialog="students-dialog" aria-haspopup="dialog" aria-controls="students-dialog">Schüler verwalten</button>
+        <button type="button" class="tools-flow-step" data-dialog="students-dialog" aria-haspopup="dialog" aria-controls="students-dialog">1. Schüler verwalten</button>
         <span class="tools-flow-chevron" aria-hidden="true"></span>
-        <button type="button" class="outline" data-dialog="room-dialog" aria-haspopup="dialog" aria-controls="room-dialog">Raum verwalten</button>
+        <button type="button" class="tools-flow-step" data-dialog="room-dialog" aria-haspopup="dialog" aria-controls="room-dialog">2. Raum verwalten</button>
         <span class="tools-flow-chevron" aria-hidden="true"></span>
-        <button id="shuffle-btn" type="button">Schüler zufällig verteilen</button>
+        <button id="shuffle-btn" type="button" class="tools-flow-step">3. Schüler zufällig verteilen</button>
       </div>
       <div class="header-actions">
         <button id="undo-btn" type="button" class="outline">Rückgängig</button>
@@ -35,9 +35,9 @@
             <img class="sidebar-logo" src="./assets/logolightmode.png" alt="" width="36" height="36">
           </picture>
           <img class="sidebar-wordmark" src="./assets/sekimix-wordmark.png" alt="SekiMix" width="92" height="24">
+          <button id="add-object" type="button" class="outline" aria-label="Objekt hinzufügen" title="Objekt hinzufügen" data-dialog="new-object-dialog" aria-haspopup="dialog" aria-controls="new-object-dialog"></button>
         </div>
-        <p class="hint selection-hint">Wähle etwas aus, oder:</p>
-        <button id="add-object" type="button" class="outline" data-dialog="new-object-dialog" aria-haspopup="dialog" aria-controls="new-object-dialog">Objekt hinzufügen</button>
+        <p class="hint selection-hint">Wähle ein Objekt oder einen Sitzplatz im Raumplan aus.</p>
         <div id="object-placement" hidden>
           <p id="object-placement-hint" class="hint" role="status"></p>
           <button id="cancel-object-placement" type="button" class="secondary">Abbrechen</button>
@@ -108,6 +108,7 @@
       <img class="print-logo" src="./assets/logolightmode.png" alt="SekiMix" width="48" height="48">
       <svg id="room-svg-flipped" role="group" aria-label="Raumansicht mit gedrehten Beschriftungen"></svg>
     </section>
+    <p id="success-toast" class="success-toast screen-only" role="status"></p>
   </main>
 
   <dialog id="export-dialog" class="screen-only" aria-labelledby="export-title">
@@ -149,28 +150,14 @@
       <section id="room-layout-panel" role="tabpanel" aria-labelledby="room-layout-tab" inert>
         <div class="dialog-panel-content">
           <form id="layout-form" class="dialog-workflow">
-            <label>Raummaße
-              <select id="room-size-preset">
-                <option value="">Aktuelle Raummaße beibehalten</option>
-                <option value="675x840">B-Trakt · 6,75m x 8,4m</option>
-                <option value="700x800">H-Trakt · 7m x 8m</option>
-                <option value="800x650">H 0.05 / H 006 · 8m x 6,5m</option>
-                <option value="1600x650">H 0.05 + H 0.06 · 16m x 6,5m</option>
-                <option value="670x950">Kunst · 6,7m x 9,5m</option>
-                <option value="950x800">D-Trakt · 9,5m x 8m</option>
-                <option value="600x900">E-Trakt · 6m x 9m</option>
-              </select>
-            </label>
-            <label>Tischanordnung
-              <select id="layout-select">
-                <option value="">Aktuelle Tischanordnung beibehalten</option>
-                <option value="rows">Reihen · 30 Plätze</option>
-                <option value="groups">Gruppen · 30 Plätze</option>
-                <option value="exam">Klausur · 30 Plätze</option>
-                <option value="e">E-Form · 32 Plätze</option>
-                <option value="empty">Leerer Raum</option>
-              </select>
-            </label>
+            <fieldset class="dialog-choice">
+              <legend>Raummaße</legend>
+              <div id="room-size-options" class="preview-options"></div>
+            </fieldset>
+            <fieldset class="dialog-choice">
+              <legend>Tischanordnung</legend>
+              <div id="room-layout-options" class="preview-options"></div>
+            </fieldset>
             <p id="layout-feedback" class="status form-feedback" role="status"></p>
           </form>
         </div>
@@ -208,6 +195,7 @@
         <button id="save-room" type="submit" form="save-room-form" class="dialog-workflow-submit">Raum speichern</button>
       </section>
     </div>
+    <p class="success-toast" role="status"></p>
   </dialog>
 
   <dialog id="new-object-dialog" class="screen-only tabbed-dialog" aria-labelledby="new-object-title">
@@ -246,11 +234,12 @@
       <section id="new-aula-object-panel" role="tabpanel" aria-labelledby="new-aula-object-tab" inert>
         <div class="dialog-panel-content">
           <p class="hint">Wähle ein Objekt aus und platziere es anschließend im Raumplan.</p>
-          <div id="aula-object-options" class="aula-object-options"></div>
+          <div id="aula-object-options" class="preview-options"></div>
           <p id="new-aula-object-feedback" class="status form-feedback" role="status"></p>
         </div>
       </section>
     </div>
+    <p class="success-toast" role="status"></p>
   </dialog>
 
   <dialog id="students-dialog" class="screen-only tabbed-dialog" aria-labelledby="students-title">
@@ -267,54 +256,47 @@
     <div class="dialog-panels">
       <section id="student-list-panel" role="tabpanel" aria-labelledby="student-list-tab">
         <div class="dialog-panel-content">
-          <ul id="student-list" class="student-list" role="list" aria-label="Schülerliste" tabindex="0"></ul>
-          <div class="actions">
-            <button id="clear-class" type="button" class="secondary" disabled>Alle Schüler löschen</button>
+          <div class="student-list-forms">
+            <form id="add-student-form">
+              <label>Vor- und Nachname<input id="student-name" type="text" placeholder="Name eingeben" autocomplete="off" required maxlength="120"></label>
+              <button type="submit">Schüler hinzufügen</button>
+              <p class="status form-feedback" role="status"></p>
+            </form>
+            <form id="excel-student-form">
+              <label>Excel-Datei<input id="excelFile" type="file" accept=".xlsx" required></label>
+              <button id="excel-student-submit" type="submit">Schülerliste importieren</button>
+              <p id="excel-feedback" class="status form-feedback" role="status"></p>
+            </form>
           </div>
+          <ul id="student-list" class="entry-list" role="list" aria-label="Schülerliste" tabindex="0"></ul>
+          <button id="clear-class" type="button" class="destructive" hidden>Alle Schüler löschen</button>
           <p id="class-feedback" class="status form-feedback" role="status"></p>
-          <label>Aktion
-            <select id="student-list-action">
-              <option value="add">Schüler hinzufügen</option>
-              <option value="excel">Excel-Datei importieren</option>
-            </select>
-          </label>
-          <form id="add-student-form" class="dialog-workflow" data-student-action="add">
-            <label>Vor- und Nachname<input id="student-name" type="text" required maxlength="120"></label>
-            <p class="status form-feedback" role="status"></p>
-          </form>
-          <form id="excel-student-form" class="dialog-workflow" data-student-action="excel" hidden>
-            <label>Excel-Datei<input id="excelFile" type="file" accept=".xlsx" aria-describedby="excel-help" required></label>
-            <p id="excel-help" class="hint">Die erste Zeile enthält Vorname, Name (oder Nachname) und optional Kurs, Geschlecht (M oder F), Qualität und Quantität. Formatiere die Notenspalten als Text und nutze --, -, 0, + oder ++.</p>
-            <p id="excel-feedback" class="status form-feedback" role="status"></p>
-          </form>
         </div>
-        <button type="submit" form="add-student-form" class="dialog-workflow-submit" data-student-action="add">Schüler hinzufügen</button>
-        <button id="excel-student-submit" type="submit" form="excel-student-form" class="dialog-workflow-submit" data-student-action="excel" hidden>Schüler importieren</button>
       </section>
 
       <section id="student-pairs-panel" role="tabpanel" aria-labelledby="student-pairs-tab" inert>
         <div class="dialog-panel-content">
           <form id="pair-form" class="dialog-workflow">
-            <label>Typ<select id="pair-type">
-              <option value="wishPairs">Wunschpaar</option>
-              <option value="vetoPairs">Vetopaar</option>
-            </select></label>
-            <label>Erste Person<input id="pair-first" list="student-options" placeholder="Name eingeben" autocomplete="off" required></label>
-            <label>Zweite Person<input id="pair-second" list="student-options" placeholder="Name eingeben" autocomplete="off" required></label>
+            <div class="pair-flow">
+              <label>Erste Person<input id="pair-first" list="student-options" placeholder="Name eingeben" autocomplete="off" required></label>
+              <div class="pair-flow-relation">
+                <fieldset class="dialog-choice pair-relation-options">
+                  <legend class="visually-hidden">Wunsch oder Veto</legend>
+                  <label><input class="visually-hidden" type="radio" name="relation" value="wishPairs" checked><span>würde gerne</span></label>
+                  <label><input class="visually-hidden" type="radio" name="relation" value="vetoPairs"><span>soll nicht</span></label>
+                </fieldset>
+                <span>neben</span>
+              </div>
+              <label>Zweite Person<input id="pair-second" list="student-options" placeholder="Name eingeben" autocomplete="off" required></label>
+              <p class="pair-flow-end">sitzen.</p>
+            </div>
             <p id="pair-warning" class="error" role="status" hidden></p>
             <p id="pair-feedback" class="status form-feedback" role="status"></p>
           </form>
-          <table id="pair-table" class="pair-table" hidden>
-            <caption class="visually-hidden">Vorhandene Wunsch- und Vetopaare</caption>
-            <thead>
-              <tr>
-                <th scope="col">Personen</th>
-                <th scope="col">Status</th>
-                <th scope="col">Löschen</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+          <div id="pair-list-section" hidden>
+            <h3 id="pair-list-title">Vorhandene Regeln</h3>
+            <ul id="pair-list" class="entry-list" role="list" aria-labelledby="pair-list-title" tabindex="0"></ul>
+          </div>
         </div>
         <button id="pair-submit" type="submit" form="pair-form" class="dialog-workflow-submit">Regel hinzufügen</button>
       </section>
@@ -324,7 +306,7 @@
           <label class="check-label"><input id="separate-courses" type="checkbox"> Schüler aus demselben Kurs getrennt setzen</label>
           <p id="course-feedback" class="status form-feedback" role="status"></p>
           <p id="course-warning" class="error" role="status" hidden></p>
-          <label class="check-label"><input id="prefer-mixed-neighbors" type="checkbox"> M und F nach Möglichkeit nebeneinandersetzen</label>
+          <label class="check-label"><input id="prefer-mixed-neighbors" type="checkbox"> Möglichst oft einen Jungen neben ein Mädchen setzen</label>
           <p id="mixed-neighbors-feedback" class="status form-feedback" role="status"></p>
         </div>
       </section>
@@ -333,34 +315,39 @@
         <div class="dialog-panel-content">
           <div class="actions">
             <button id="rename-class" type="button" class="secondary" aria-expanded="false" aria-controls="class-form">Klassennamen ändern</button>
+            <button id="new-class" type="button" class="secondary">Neue Klasse</button>
           </div>
           <form id="class-form" class="dialog-workflow" hidden>
             <label>Klassenname<input id="class-name" type="text" maxlength="120" required></label>
             <p class="status form-feedback" role="status"></p>
             <button type="submit" class="dialog-workflow-submit">Namen übernehmen</button>
           </form>
-          <form id="class-storage-form" class="dialog-workflow">
-            <label>Aktion
-              <select id="class-storage-action">
-                <option value="save">Speichern</option>
-                <option value="load">Laden</option>
-                <option value="new">Neue Klasse</option>
-              </select>
-            </label>
-            <fieldset id="class-storage-method" class="dialog-choice">
-              <legend id="class-storage-method-title">Wo möchtest du die Klasse speichern?</legend>
-              <label class="check-label"><input type="radio" name="method" value="browser" checked> Browser</label>
-              <label class="check-label"><input type="radio" name="method" value="file"> JSON-Datei</label>
+          <div class="class-storage-columns">
+            <fieldset class="dialog-choice">
+              <legend>Speichern</legend>
+              <div class="actions">
+                <button id="save-class" type="button">Im Browser speichern</button>
+                <button id="export-class" type="button" class="outline">Als JSON speichern</button>
+              </div>
+              <p id="save-class-feedback" class="status form-feedback" role="status"></p>
             </fieldset>
-            <label id="load-class-browser-field" hidden>Gespeicherte Klasse<select id="saved-class"></select></label>
-            <label id="load-class-file-field" hidden>Klassendatei<input id="import-class" type="file" accept=".json,application/json"></label>
-            <p id="load-class-hint" class="hint" hidden>Beim Wechsel der Klasse wird die Sitzzuordnung zurückgesetzt.</p>
-            <p id="saved-class-feedback" class="status form-feedback" role="status"></p>
-          </form>
+            <form id="load-class-form" class="dialog-workflow">
+              <fieldset id="load-class-source" class="dialog-choice">
+                <legend>Laden</legend>
+                <label class="check-label"><input type="radio" name="source" value="browser" checked> Aus dem Browser</label>
+                <label class="check-label"><input type="radio" name="source" value="file"> Aus einer JSON-Datei</label>
+              </fieldset>
+              <label id="load-class-browser-field">Gespeicherte Klasse<select id="saved-class"></select></label>
+              <label id="load-class-file-field" hidden>Klassendatei<input id="import-class" type="file" accept=".json,application/json"></label>
+              <p id="load-class-hint" class="hint">Beim Wechsel der Klasse wird die Sitzzuordnung zurückgesetzt.</p>
+              <p id="load-class-feedback" class="status form-feedback" role="status"></p>
+              <button id="load-class" type="submit" class="dialog-workflow-submit" aria-describedby="load-class-hint">Klasse laden</button>
+            </form>
+          </div>
         </div>
-        <button id="class-storage-submit" type="submit" form="class-storage-form" class="dialog-workflow-submit">Klasse speichern</button>
       </section>
     </div>
+    <p class="success-toast" role="status"></p>
   </dialog>
 
   <dialog id="alert-dialog" class="screen-only" role="alertdialog" aria-labelledby="alert-title" aria-describedby="alert-message">

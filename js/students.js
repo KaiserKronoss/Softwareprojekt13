@@ -33,9 +33,8 @@ export function readStudentGrades(data) {
   return grades;
 }
 
-export function renderStudents(listElement, students, assignments) {
+export function renderStudents(listElement, students) {
   listElement.replaceChildren();
-  const seated = new Set(Object.values(assignments));
   for (const student of students) {
     const item = document.createElement("li");
     const name = document.createElement("span");
@@ -46,22 +45,41 @@ export function renderStudents(listElement, students, assignments) {
       description.textContent = ` · ${details.join(", ")}`;
       name.append(description);
     }
-    if (!seated.has(student.id)) name.classList.add("unseated");
-
     const grades = document.createElement("div");
     grades.className = "student-grades";
     for (const [field, label] of Object.entries(STUDENT_GRADE_FIELDS)) {
+      const caption = `Einschätzung ${label}`;
+      const control = document.createElement("div");
+      control.className = "student-grade";
       const gradeLabel = document.createElement("label");
-      gradeLabel.className = "student-grade";
-      gradeLabel.textContent = label;
-      const grade = document.createElement("select");
+      gradeLabel.textContent = `${caption}: `;
+      const grade = document.createElement("input");
+      grade.type = "range";
+      grade.id = `grade-${student.id}-${field}`;
+      grade.min = "-1";
+      grade.max = String(STUDENT_GRADES.length - 1);
+      grade.step = "1";
+      grade.value = String(STUDENT_GRADES.indexOf(student[field]));
       grade.dataset.studentId = student.id;
       grade.dataset.gradeField = field;
-      grade.setAttribute("aria-label", `${label} für ${student.name}`);
-      grade.append(new Option("Keine Auswahl", ""), ...STUDENT_GRADES.map(value => new Option(value, value)));
-      grade.value = student[field] ?? "";
-      gradeLabel.append(grade);
-      grades.append(gradeLabel);
+      grade.setAttribute("aria-label", `${caption} für ${student.name}`);
+      gradeLabel.htmlFor = grade.id;
+
+      const value = document.createElement("span");
+      value.className = "student-grade-value";
+      value.setAttribute("aria-hidden", "true");
+      function showGradeValue() {
+        const symbol = STUDENT_GRADES[grade.valueAsNumber];
+        const text = symbol ?? "Keine Auswahl";
+        value.textContent = text;
+        value.classList.toggle("has-grade", symbol !== undefined);
+        grade.setAttribute("aria-valuetext", text);
+      }
+      grade.addEventListener("input", showGradeValue);
+      showGradeValue();
+      gradeLabel.append(value);
+      control.append(gradeLabel, grade);
+      grades.append(control);
     }
 
     const remove = document.createElement("button");
