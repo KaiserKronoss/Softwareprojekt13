@@ -1,7 +1,7 @@
 // Team B: Das SVG zeichnet die Raumdaten. Beim Ziehen wird erst beim Loslassen gespeichert.
 import {
-  CHAIR_RADIUS, fitRoomObject, getRoomObjectPlacementError, getRoomObjects, getRoomPlacementConflicts,
-  getTabletopBounds, ROOM_OBJECT_LABELS, snapTableMovement
+  aulaObjectImage, CHAIR_RADIUS, fitRoomObject, getRoomObjectPlacementError, getRoomObjects, getRoomPlacementConflicts,
+  getTabletopBounds, ROOM_OBJECT_TYPES, snapTableMovement
 } from "./rooms.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -38,10 +38,24 @@ function roomObjectGraphic(object, labelRotation = 0) {
   const group = svgElement("g", { class: "room-object" });
   if (id) group.setAttribute("data-object-id", id);
   setRoomObjectPosition(group, object);
-  group.append(svgElement("rect", { width, height, rx: 4, class: `room-object-surface ${type}` }));
+  const { label } = ROOM_OBJECT_TYPES[type];
+  const surface = type === "board" ? "board" : "aula-object-surface";
+  group.append(svgElement("rect", { width, height, rx: 4, class: `room-object-surface ${surface}` }));
+  if (type !== "board") {
+    const title = svgElement("title");
+    title.textContent = label;
+    const inset = Math.min(width, height) * 0.08;
+    group.prepend(title);
+    group.append(svgElement("image", {
+      href: aulaObjectImage(type), x: inset, y: inset, width: width - 2 * inset, height: height - 2 * inset,
+      class: "aula-object-image", "aria-hidden": true
+    }));
+    return group;
+  }
+
   const x = width / 2;
   const y = height / 2 + Math.min(3, height / 10);
-  addText(group, ROOM_OBJECT_LABELS[type].toUpperCase(), {
+  addText(group, label.toUpperCase(), {
     x, y, transform: `rotate(${labelRotation}, ${x}, ${y})`, class: "board-label",
     "font-size": Math.min(20, width / 3.4, height * 0.6)
   });

@@ -3,7 +3,22 @@ export const DEFAULT_TABLE = { width: 125, height: 65, seatCount: 2, rotation: 0
 export const CHAIR_RADIUS = 23;
 export const MIN_WIDTH_PER_SEAT = 2 * CHAIR_RADIUS;
 export const DIRECTIONS = { 0: "Zur Tafel", 90: "Nach rechts", 180: "Von der Tafel weg", 270: "Nach links" };
-export const ROOM_OBJECT_LABELS = { board: "Tafel" };
+export const ROOM_OBJECT_TYPES = {
+  board: { label: "Tafel" },
+  fluegel: { label: "Flügel", width: 274, height: 156 },
+  marimba: { label: "Marimba", width: 200, height: 90 },
+  schlagzeug: { label: "Schlagzeug", width: 180, height: 150 },
+  lautsprecher: { label: "Lautsprecher", width: 40, height: 40 },
+  notenstaender: { label: "Notenständer", width: 75, height: 75 },
+  pult: { label: "Pult", width: 80, height: 70 },
+  stagebox: { label: "Stagebox", width: 50, height: 25 },
+  sitzplatz: { label: "Sitzplatz", width: 50, height: 50 },
+  stehplatz: { label: "Stehplatz", width: 60, height: 60 }
+};
+
+export function aulaObjectImage(type) {
+  return new URL(`../assets/aulasymbole/${type}.PNG`, import.meta.url).href;
+}
 
 const WALL_GAP = 6;
 const TABLE_GAP = 14;
@@ -157,7 +172,7 @@ function roomObjectBounds({ x, y, width, height, rotation = 0 }) {
 
 export function fitRoomObject(room, object) {
   const { x, y, width, height, rotation = 0 } = object;
-  if (!Object.hasOwn(ROOM_OBJECT_LABELS, object.type) || ![x, y, width, height].every(Number.isFinite)
+  if (!Object.hasOwn(ROOM_OBJECT_TYPES, object.type) || ![x, y, width, height].every(Number.isFinite)
       || width < 1 || height < 1) {
     throw new Error("Bitte gültige Objektmaße und eine gültige Position eingeben.");
   }
@@ -196,13 +211,13 @@ function seatBounds(seat) {
 
 function placementError(obstacles, occupied, tables) {
   if (obstacles.length && getSeats({ tables }).some(seat => obstacles.some(box => overlaps(seatBounds(seat), box)))) {
-    return "Ein Sitzplatz ragt in die Tafel.";
+    return "Ein Sitzplatz überlappt ein Raumobjekt.";
   }
 
   const bounds = [...occupied];
   for (const table of tables) {
     const box = getTabletopBounds(table);
-    if (obstacles.some(obstacle => overlaps(box, obstacle))) return "Eine Tischplatte ragt in die Tafel.";
+    if (obstacles.some(obstacle => overlaps(box, obstacle))) return "Eine Tischplatte überlappt ein Raumobjekt.";
     if (bounds.some(other => overlaps(box, other))) return "Tischplatten überlappen sich.";
     bounds.push(box);
   }
@@ -214,11 +229,12 @@ export function getTablePlacementError(room, tables) {
 }
 
 export function getRoomObjectPlacementError(room, object) {
+  const { label } = ROOM_OBJECT_TYPES[object.type];
   const box = roomObjectBounds(object);
-  if (getSeats(room).some(seat => overlaps(box, seatBounds(seat)))) return "Die Tafel überlappt einen Sitzplatz.";
-  if (room.tables.some(table => overlaps(box, getTabletopBounds(table)))) return "Die Tafel überlappt eine Tischplatte.";
+  if (getSeats(room).some(seat => overlaps(box, seatBounds(seat)))) return `${label} überlappt einen Sitzplatz.`;
+  if (room.tables.some(table => overlaps(box, getTabletopBounds(table)))) return `${label} überlappt eine Tischplatte.`;
   if (getRoomObjects(room).some(other => other.id !== object.id && overlaps(box, roomObjectBounds(other)))) {
-    return "Tafeln überlappen sich.";
+    return "Raumobjekte überlappen sich.";
   }
   return "";
 }

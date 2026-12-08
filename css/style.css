@@ -14,8 +14,16 @@
     --text-color: #242424;
     --muted-text-color: #555;
     --brand-green: #274519;
-    --brand-green-dark: #1c3312;
+    --brand-hover: #1c3312;
+    --on-brand: #fff;
+    --accent-color: var(--brand-green);
+    --accent-strong: var(--brand-hover);
+    --room-stroke: #767676;
+    --table-fill: #d3d3d3;
+    --table-stroke: #666;
+    --chair-stroke: #525252;
 
+    color-scheme: light;
     font-family: Arial, Helvetica, sans-serif;
     color: var(--text-color);
 }
@@ -63,25 +71,35 @@ p,
 }
 
 .header-actions,
+.tools-flow,
 .tools-bar {
     display: flex;
     gap: 8px;
-    flex-wrap: wrap;
 }
 
 .header-actions {
-    flex-grow: 1;
-    position: relative;
+    margin-inline-start: auto;
 }
 
-#print-btn {
-    margin-inline-start: auto;
+.tools-flow {
+    max-width: 100%;
+}
+
+.tools-flow-chevron {
+    align-self: center;
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    border: solid var(--muted-text-color);
+    border-width: 2px 2px 0 0;
+    transform: rotate(45deg);
 }
 
 #shuffle-feedback {
     position: absolute;
-    inset: 100% auto auto 0;
-    width: min(100%, 20rem);
+    inset-block-start: 100%;
+    inset-inline-start: 18px;
+    width: min(calc(100% - 36px), 20rem);
     z-index: 1;
     pointer-events: none;
 }
@@ -102,6 +120,8 @@ p,
 }
 
 .tools-bar {
+    position: relative;
+    flex-wrap: wrap;
     padding: 12px 18px;
     background: var(--page-background);
     border-bottom: 1px solid var(--panel-border);
@@ -114,7 +134,7 @@ p,
 }
 
 .tools-logo {
-    align-self: center;
+    display: block;
     object-fit: contain;
 }
 
@@ -125,8 +145,8 @@ p,
 
 button {
     --button-background: var(--brand-green);
-    --button-hover: var(--brand-green-dark);
-    --button-text-color: var(--input-background);
+    --button-hover: var(--brand-hover);
+    --button-text-color: var(--on-brand);
 
     background: var(--button-background);
     color: var(--button-text-color);
@@ -144,7 +164,7 @@ button:hover {
 button:focus-visible,
 input:focus-visible,
 .student-list:focus-visible {
-    outline: 3px solid var(--brand-green);
+    outline: 3px solid var(--accent-color);
     outline-offset: 2px;
 }
 
@@ -245,7 +265,7 @@ input {
     font: inherit;
     color: inherit;
     background: var(--input-background);
-    accent-color: var(--brand-green);
+    accent-color: var(--accent-color);
     width: 100%;
     min-width: 0;
     padding: 9px;
@@ -255,7 +275,7 @@ input {
 
 .status {
     margin: 5px 0;
-    color: var(--brand-green-dark);
+    color: var(--accent-strong);
     font-weight: bold;
 }
 
@@ -315,7 +335,7 @@ select {
 }
 
 select:focus-visible {
-    outline: 3px solid var(--brand-green);
+    outline: 3px solid var(--accent-color);
     outline-offset: 2px;
 }
 
@@ -435,6 +455,28 @@ dialog::backdrop {
     justify-self: end;
 }
 
+.aula-object-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+    gap: 8px;
+}
+
+.aula-object-option {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    padding: 10px 6px;
+}
+
+.aula-object-option img {
+    object-fit: contain;
+}
+
+.aula-object-size {
+    color: var(--muted-text-color);
+    font-size: 0.85rem;
+}
+
 .dialog-choice {
     padding: 0;
     background: transparent;
@@ -545,6 +587,39 @@ input[type="checkbox"] {
     color: var(--muted-text-color);
 }
 
+@media screen and (prefers-color-scheme: dark) {
+    :root {
+        --page-background: #222;
+        --panel-background: #171717;
+        --input-background: #252525;
+        --muted-background: #292929;
+        --secondary-background: #363636;
+        --secondary-hover: #454545;
+        --panel-border: #3b3b3b;
+        --control-border: #848484;
+        --text-color: #f1f1f1;
+        --muted-text-color: #b9b9b9;
+        --brand-green: #3c602b;
+        --brand-hover: #4a7138;
+        --accent-color: #9dc783;
+        --accent-strong: #b2d49c;
+        --room-stroke: #747474;
+        --table-fill: #383838;
+        --table-stroke: #898989;
+        --chair-stroke: #a4a4a4;
+
+        color-scheme: dark;
+    }
+
+    .tools-wordmark {
+        filter: brightness(0) invert(94%);
+    }
+
+    dialog::backdrop {
+        background: rgb(0 0 0 / 65%);
+    }
+}
+
 @media (max-width: 820px) {
     .site-header {
         padding: 12px;
@@ -559,6 +634,16 @@ input[type="checkbox"] {
 
     .tools-bar {
         padding-inline: 18px;
+    }
+}
+
+@media (max-width: 600px) {
+    .tools-flow {
+        gap: 4px;
+    }
+
+    .tools-flow button {
+        padding-inline: 8px;
     }
 }
 

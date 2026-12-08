@@ -3,9 +3,9 @@ import { state } from "../data/empty-project.js";
 import { renderStudents, addStudent, removeStudent, importStudents, getCoursePairs } from "./students.js";
 import { parseXlsx } from "./excel-import.js";
 import {
-  addRoomObject, addTables, createLayout, defaultBoard, DEFAULT_TABLE, DIRECTIONS, fitRoomObject,
+  addRoomObject, addTables, aulaObjectImage, createLayout, defaultBoard, DEFAULT_TABLE, DIRECTIONS, fitRoomObject,
   getRoomObjectPlacementError, getRoomObjects, getSeats, getSeatsWithNeighbors, getTablePlacementError, MIN_WIDTH_PER_SEAT,
-  resizeRoom, ROOM_OBJECT_LABELS, rotateTableAndFit, updateTable
+  resizeRoom, ROOM_OBJECT_TYPES, rotateTableAndFit, updateTable
 } from "./rooms.js";
 import { connectRoomEditor, renderRoom } from "./editor.js";
 import { clearSeat, generateSeating, getSeatingConflicts, placeStudent, setSeatFixed } from "./seating.js";
@@ -277,11 +277,12 @@ function selectedRoomObject() {
 function syncRoomObjectForm() {
   const object = selectedRoomObject();
   if (!object) return;
-  const label = ROOM_OBJECT_LABELS[object.type];
+  const { label } = ROOM_OBJECT_TYPES[object.type];
   element("room-object-title").textContent = `${label} bearbeiten`;
   element("room-object-width").value = object.width;
   element("room-object-height").value = object.height;
   roomObjectDirection.value = object.rotation ?? 0;
+  element("update-room-object").textContent = `${label} ändern`;
   element("remove-room-object").textContent = `${label} entfernen`;
   showStatus("", false, element("room-object-feedback"));
 }
@@ -363,7 +364,7 @@ function confirmDiscardEditorDraft() {
   if (object && (element("room-object-width").valueAsNumber !== object.width
       || element("room-object-height").valueAsNumber !== object.height
       || Number(roomObjectDirection.value) !== (object.rotation ?? 0))) {
-    return window.confirm('Ungespeicherte Tafeländerungen verwerfen? Mit „Tafel ändern“ kannst du sie übernehmen.');
+    return window.confirm(`Ungespeicherte Änderungen an „${ROOM_OBJECT_TYPES[object.type].label}“ verwerfen?`);
   }
   return tableFieldValues() === savedTableFields
     || window.confirm('Ungespeicherte Tischänderungen verwerfen? Mit „Tisch ändern“ kannst du sie übernehmen.');
@@ -540,21 +541,53 @@ function cancelObjectPlacement() {
   render();
 }
 
-element("add-board").addEventListener("click", () => {
-  let board;
+function beginRoomObjectPlacement(object, feedback) {
+  let fitted;
   try {
-    board = fitRoomObject(state.room, { ...defaultBoard(state.room.widthCm), rotation: Number(newBoardDirection.value) });
+    fitted = fitRoomObject(state.room, { ...object, id: "" });
   } catch (error) {
-    showStatus(error.message, true, element("new-board-feedback"));
+    showStatus(error.message, true, feedback);
     return;
   }
   if (!selectTables([])) return;
-  showStatus("", false, element("new-board-feedback"));
+  showStatus("", false, feedback);
   element("new-object-dialog").close();
-  objectToPlace = { ...board, id: "" };
+  objectToPlace = fitted;
+  const { label } = ROOM_OBJECT_TYPES[fitted.type];
+  element("object-placement-hint").textContent = `Wähle im Raumplan die Position für „${label}“.`;
   render();
   element("cancel-object-placement").focus();
+}
+
+element("add-board").addEventListener("click", () => {
+  const board = { ...defaultBoard(state.room.widthCm), rotation: Number(newBoardDirection.value) };
+  beginRoomObjectPlacement(board, element("new-board-feedback"));
 });
+
+function connectAulaObjectOptions() {
+  const options = element("aula-object-options");
+  const feedback = element("new-aula-object-feedback");
+  const meters = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  for (const [type, { label, width, height }] of Object.entries(ROOM_OBJECT_TYPES)) {
+    if (type === "board") continue;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "secondary aula-object-option";
+
+    const icon = new Image(48, 36);
+    icon.src = aulaObjectImage(type);
+    icon.alt = "";
+    const name = document.createElement("span");
+    name.textContent = label;
+    const size = document.createElement("span");
+    size.className = "aula-object-size";
+    size.textContent = `${meters.format(width / 100)}m × ${meters.format(height / 100)}m`;
+
+    button.append(icon, name, size);
+    button.addEventListener("click", () => beginRoomObjectPlacement({ type, width, height, x: 0, y: 0 }, feedback));
+    options.append(button);
+  }
+}
 
 element("cancel-object-placement").addEventListener("click", () => {
   cancelObjectPlacement();
@@ -582,7 +615,7 @@ onSubmit("room-object-form", () => {
   });
   replaceRoomObject(updated);
   syncRoomObjectForm();
-  return "Tafel geändert.";
+  return `${ROOM_OBJECT_TYPES[object.type].label} geändert.`;
 });
 
 element("remove-room-object").addEventListener("click", () => {
@@ -591,7 +624,7 @@ element("remove-room-object").addEventListener("click", () => {
   perform(() => {
     state.room.objects = getRoomObjects(state.room).filter(item => item.id !== object.id);
     selection.objectId = "";
-    return `${ROOM_OBJECT_LABELS[object.type]} entfernt.`;
+    return `${ROOM_OBJECT_TYPES[object.type].label} entfernt.`;
   }, element("room-object-feedback"));
   addObjectButton.focus();
 });
@@ -616,7 +649,7 @@ connectRoomEditor(element("room-svg"), {
       const added = addRoomObject(state.room, object);
       objectToPlace = undefined;
       setRoomObjectSelection(added.id);
-      return `${ROOM_OBJECT_LABELS[added.type]} hinzugefügt.`;
+      return `${ROOM_OBJECT_TYPES[added.type].label} hinzugefügt.`;
     }, element("room-object-feedback"));
     showMoveError(warning);
   },
@@ -633,7 +666,7 @@ connectRoomEditor(element("room-svg"), {
     perform(() => {
       replaceRoomObject(object);
       setRoomObjectSelection(object.id);
-      return `${ROOM_OBJECT_LABELS[object.type]} verschoben.`;
+      return `${ROOM_OBJECT_TYPES[object.type].label} verschoben.`;
     }, element("room-object-feedback"));
     showMoveError(warning);
   },
@@ -822,7 +855,7 @@ function rotateSelection(degrees) {
   perform(() => {
     replaceRoomObject(rotated);
     syncRoomObjectForm();
-    return "Tafel gedreht.";
+    return `${ROOM_OBJECT_TYPES[object.type].label} gedreht.`;
   }, feedback);
 }
 
@@ -1146,6 +1179,7 @@ for (const [value, label] of Object.entries({ ...DIRECTIONS, 0: "Nach oben", 180
   newBoardDirection.add(new Option(label, value));
 }
 newBoardDirection.addEventListener("change", () => showStatus("", false, element("new-board-feedback")));
+connectAulaObjectOptions();
 tableForm.addEventListener("input", updateTablePlacementFeedback);
 tableForm.addEventListener("change", updateTablePlacementFeedback);
 setTableDimensions(newTableForm, DEFAULT_TABLE);
