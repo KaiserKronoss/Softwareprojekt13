@@ -197,7 +197,7 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
   measure.font = `bold ${NAME_FONT_SIZE}px ${getComputedStyle(svg).fontFamily}`;
 
   svg.append(svgElement("rect", {
-    x: 3, y: 3, width: room.widthCm - 6, height: room.heightCm - 6, class: "room-border"
+    x: 3, y: 3, width: room.widthCm - 6, height: room.heightCm - 6, rx: 10, class: "room-border"
   }));
 
   room.tables.forEach((table, tableIndex) => {

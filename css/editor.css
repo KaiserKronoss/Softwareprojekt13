@@ -39,6 +39,14 @@
     stroke-width: 3;
 }
 
+@media screen {
+    .room-border {
+        stroke: var(--panel-border);
+        stroke-width: 1px;
+        vector-effect: non-scaling-stroke;
+    }
+}
+
 .board {
     fill: var(--brand-green);
 }
