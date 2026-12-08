@@ -270,17 +270,70 @@ test("extends the seat selection when the front row alone cannot satisfy a veto"
   assert.deepEqual(getSeatingConflicts(assignments, seats, [], vetoPairs).vetoes, []);
 });
 
-test("keeps the front seats occupied even if a wish could be met farther back", () => {
+test("seats a wish pair together one row back and keeps the remaining student in front", () => {
   const seats = getSeatsWithNeighbors({
     tables: [
-      doubleTable("rear", 100, 300),
+      doubleTable("rear", 100, 400),
+      doubleTable("next", 100, 250),
+      doubleTable("front-a", 100, 100),
+      doubleTable("front-b", 300, 100),
+      doubleTable("front-c", 500, 100)
+    ]
+  }).filter(seat => !/^front-.-right$/.test(seat.id));
+  const wishPairs = [["student-1", "student-2"]];
+  const assignments = generateSeating(students.slice(0, 3), seats, { wishPairs });
+
+  assert.deepEqual(new Set([assignments["next-left"], assignments["next-right"]]), new Set(wishPairs[0]));
+  assert.ok(Object.entries(assignments).some(([seat, student]) => (
+    seat.startsWith("front-") && student === "student-3"
+  )));
+  assert.deepEqual(getSeatingConflicts(assignments, seats, wishPairs, []).wishes, []);
+});
+
+test("keeps a wish pair in front when there are neighboring front seats", () => {
+  const seats = getSeatsWithNeighbors({
+    tables: [doubleTable("next", 100, 250), doubleTable("front", 100, 100)]
+  });
+  const wishPairs = [["student-1", "student-2"]];
+  const assignments = generateSeating(students.slice(0, 2), seats, { wishPairs });
+
+  assert.deepEqual(Object.keys(assignments).sort(), ["front-left", "front-right"]);
+});
+
+test("counts an entirely fixed row and leaves a wish open two rows farther back", () => {
+  const seats = getSeatsWithNeighbors({
+    tables: [
+      doubleTable("rear", 100, 400),
+      doubleTable("middle", 100, 250),
       doubleTable("front-a", 100, 100),
       doubleTable("front-b", 300, 100)
     ]
   }).filter(seat => !["front-a-right", "front-b-right"].includes(seat.id));
   const wishPairs = [["student-1", "student-2"]];
-  const assignments = generateSeating(students.slice(0, 2), seats, { wishPairs });
+  const fixedAssignments = { "middle-left": "student-3", "middle-right": "student-4" };
+  const assignments = generateSeating(students, seats, { wishPairs, fixedAssignments });
 
-  assert.deepEqual(Object.keys(assignments).sort(), ["front-a-left", "front-b-left"]);
+  assert.deepEqual(Object.keys(assignments).sort(), ["front-a-left", "front-b-left", "middle-left", "middle-right"]);
+  assert.equal(assignments["middle-left"], "student-3");
+  assert.equal(assignments["middle-right"], "student-4");
   assert.deepEqual(getSeatingConflicts(assignments, seats, wishPairs, []).wishes, wishPairs);
+});
+
+test("leaves a wish open when the next row would violate a veto with a fixed seat", () => {
+  const seats = getSeatsWithNeighbors({
+    tables: [
+      doubleTable("next", 100, 165),
+      doubleTable("front-a", 100, 100),
+      doubleTable("front-b", 300, 100),
+      doubleTable("front-c", 500, 100)
+    ]
+  }).filter(seat => !/^front-.-right$/.test(seat.id));
+  const wishPairs = [["student-1", "student-2"]];
+  const vetoPairs = [["student-1", "student-3"]];
+  const fixedAssignments = { "front-a-left": "student-3" };
+  const assignments = generateSeating(students.slice(0, 3), seats, { wishPairs, vetoPairs, fixedAssignments });
+
+  assert.equal(assignments["front-a-left"], "student-3");
+  assert.deepEqual(Object.keys(assignments).sort(), ["front-a-left", "front-b-left", "front-c-left"]);
+  assert.deepEqual(getSeatingConflicts(assignments, seats, wishPairs, vetoPairs), { wishes: wishPairs, vetoes: [] });
 });

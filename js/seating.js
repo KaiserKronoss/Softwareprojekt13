@@ -93,7 +93,9 @@ export function getSeatingConflicts(assignments, seats, wishPairs, vetoPairs) {
   };
 }
 
-function findSeatAssignment(students, availableSeats, fixedSeatsByStudent, wishPairs, vetoPairs, seatDepth, bestScore) {
+function findSeatAssignment(students, availableSeats, fixedSeatsByStudent, wishPairs, vetoPairs, seatDepth, {
+  depth: initialDepth, unfulfilledWishes, prioritizeWishes = false
+}) {
   const seatsByStudent = new Map(fixedSeatsByStudent);
   const freeSeats = new Set(availableSeats);
   const wishes = new Map(students.map(student => [student.id, []]));
@@ -130,8 +132,8 @@ function findSeatAssignment(students, availableSeats, fixedSeatsByStudent, wishP
 
   let attempts = 0;
   let bestSeats;
-  let bestDepth = bestScore.depth;
-  let bestBrokenWishes = bestScore.unfulfilledWishes;
+  let bestDepth = initialDepth;
+  let bestBrokenWishes = unfulfilledWishes;
   const movableCount = students.length - fixedSeatsByStudent.size;
   const brokenFixedWishes = wishPairs.filter(([a, b]) => seatsByStudent.has(a) && seatsByStudent.has(b)
     && !areNeighborSeats(seatsByStudent.get(a), seatsByStudent.get(b))).length;
@@ -160,10 +162,15 @@ function findSeatAssignment(students, availableSeats, fixedSeatsByStudent, wishP
 
   const frontDepth = minimumRemainingDepth(movableCount);
 
+  function canImprove(depth, brokenWishes) {
+    if (prioritizeWishes && brokenWishes !== bestBrokenWishes) return brokenWishes < bestBrokenWishes;
+    return depth < bestDepth || (depth === bestDepth && brokenWishes < bestBrokenWishes);
+  }
+
   function search(index, depth, brokenWishes) {
     if (attempts >= SEARCH_LIMIT) return;
     const minimumDepth = depth + minimumRemainingDepth(movableCount - index);
-    if (minimumDepth > bestDepth || (minimumDepth === bestDepth && brokenWishes >= bestBrokenWishes)) return;
+    if (!canImprove(minimumDepth, brokenWishes)) return;
     attempts++;
     if (index === toPlace.length) {
       bestSeats = new Map(seatsByStudent);
@@ -187,9 +194,12 @@ function findSeatAssignment(students, availableSeats, fixedSeatsByStudent, wishP
         seat,
         broken: wanted.filter(partnerSeat => !areNeighborSeats(partnerSeat, seat)).length
       }))
-      .sort((a, b) => seatDepth.get(a.seat) - seatDepth.get(b.seat)
-        || a.broken - b.broken
-        || (hasFutureWish ? freeByTable.get(tableOf(b.seat)) - freeByTable.get(tableOf(a.seat)) : 0));
+      .sort((a, b) => {
+        const depthDifference = seatDepth.get(a.seat) - seatDepth.get(b.seat);
+        const wishDifference = a.broken - b.broken;
+        return (prioritizeWishes ? wishDifference || depthDifference : depthDifference || wishDifference)
+          || (hasFutureWish ? freeByTable.get(tableOf(b.seat)) - freeByTable.get(tableOf(a.seat)) : 0);
+      });
     const occupiedTables = new Set([...seatsByStudent.values()].map(tableOf));
     const triedTables = new Set();
     const emptyTableSizes = new Set();
@@ -222,7 +232,7 @@ function findSeatAssignment(students, availableSeats, fixedSeatsByStudent, wishP
 
   search(0, 0, brokenFixedWishes);
   if (!bestSeats) {
-    if (bestScore.depth === Infinity) {
+    if (initialDepth === Infinity) {
       if (attempts >= SEARCH_LIMIT) throw new Error("Die Suche hat ihr Limit erreicht. Bitte erneut versuchen oder Regeln anpassen.");
       throw new Error("Mit den fixierten Plätzen und Vetopaaren gibt es keine gültige Verteilung.");
     }
@@ -259,7 +269,7 @@ export function generateSeating(students, seats, { wishPairs = [], vetoPairs = [
   const unassignedStudents = students.filter(student => !fixedSeatsByStudent.has(student.id));
   // Kleine y-Koordinaten liegen vorne. Plätze ohne Koordinaten kommen zuletzt.
   const roomDepth = seat => Number.isFinite(seat.y) ? seat.y : Infinity;
-  const depths = [...new Set(availableSeats.map(roomDepth))].sort((a, b) => a - b);
+  const depths = [...new Set(seats.map(roomDepth))].sort((a, b) => a - b);
   const rank = new Map(depths.map((depth, index) => [depth, index]));
   const seatDepth = new Map(availableSeats.map(seat => [seat, rank.get(roomDepth(seat))]));
   const frontToBack = availableSeats.sort((a, b) => seatDepth.get(a) - seatDepth.get(b));
@@ -270,12 +280,30 @@ export function generateSeating(students, seats, { wishPairs = [], vetoPairs = [
 
   const orderedSeats = shuffle(availableSeats).sort((a, b) => seatDepth.get(a) - seatDepth.get(b));
   const frontDepth = frontToBack.slice(0, unassignedStudents.length).reduce((sum, seat) => sum + seatDepth.get(seat), 0);
-  return findSeatAssignment(
+  const frontAssignment = findSeatAssignment(
     students, orderedSeats, fixedSeatsByStudent, wishPairs, vetoPairs, seatDepth, {
       depth: bestScore.vetoViolations === 0 ? frontDepth : Infinity,
       unfulfilledWishes: bestScore.unfulfilledWishes
     }
   ) ?? bestAssignment;
+  if (!wishPairs.length) return frontAssignment;
+
+  const { wishes } = getSeatingConflicts(frontAssignment, seats, wishPairs, vetoPairs);
+  if (!wishes.length) return frontAssignment;
+
+  const takenSeats = frontToBack.filter(seat => Object.hasOwn(frontAssignment, seat.id));
+  if (!takenSeats.length) return frontAssignment;
+
+  // Für offene Wünsche höchstens eine zusätzliche Reihe hinter der vorderen Verteilung zulassen.
+  const lastRow = seatDepth.get(takenSeats[takenSeats.length - 1]);
+  const seatsWithinOneRow = orderedSeats.filter(seat => seatDepth.get(seat) <= lastRow + 1);
+  return findSeatAssignment(
+    students, seatsWithinOneRow, fixedSeatsByStudent, wishPairs, vetoPairs, seatDepth, {
+      depth: takenSeats.reduce((sum, seat) => sum + seatDepth.get(seat), 0),
+      unfulfilledWishes: wishes.length,
+      prioritizeWishes: true
+    }
+  ) ?? frontAssignment;
 }
 
 export function placeStudent(state, seatId, studentId) {
