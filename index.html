@@ -249,12 +249,17 @@
         <form id="excel-student-form" class="dialog-workflow" data-student-action="excel" hidden>
           <label>Excel-Datei<input id="excelFile" type="file" accept=".xlsx" aria-describedby="excel-help" required></label>
           <p id="excel-help" class="hint">Erste Zeile der .xlsx-Datei: Vorname und Name oder Nachname.</p>
+          <label>Kursname (optional)<input id="excel-course" type="text" maxlength="120" aria-describedby="excel-course-help"></label>
+          <p id="excel-course-help" class="hint">Mit Kursname werden bereits vorhandene Schüler anhand ihres Namens dem Kurs zugeordnet.</p>
           <p id="excel-feedback" class="status form-feedback" role="status"></p>
           <button id="excel-student-submit" type="submit" class="dialog-workflow-submit">Schüler importieren</button>
         </form>
       </section>
 
       <section id="student-pairs-panel" role="tabpanel" aria-labelledby="student-pairs-tab" hidden>
+        <label class="check-label"><input id="separate-courses" type="checkbox"> Schüler aus demselben Kurs getrennt setzen</label>
+        <p id="course-feedback" class="status form-feedback" role="status"></p>
+        <p id="course-warning" class="error" role="status" hidden></p>
         <form id="pair-form" class="dialog-workflow">
           <label>Typ<select id="pair-type">
             <option value="wishPairs">Wunschpaar</option>

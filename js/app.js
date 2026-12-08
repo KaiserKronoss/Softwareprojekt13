@@ -1,6 +1,6 @@
 // Einstiegspunkt: verbindet die Fachmodule mit Formularen und Raumansicht.
 import { state } from "../data/empty-project.js";
-import { renderStudents, addStudent, removeStudent } from "./students.js";
+import { renderStudents, addStudent, removeStudent, importStudents, getCoursePairs } from "./students.js";
 import { parseXlsx } from "./excel-import.js";
 import {
   addRoomObject, addTables, createLayout, defaultBoard, DEFAULT_TABLE, DIRECTIONS, fitRoomObject,
@@ -182,7 +182,13 @@ function render() {
   element("fix-seat").disabled = !occupant;
   element("fix-seat").checked = state.fixedSeats.includes(selection.seatId);
 
-  const conflicts = getSeatingConflicts(state.assignments, seats, state.wishPairs, state.vetoPairs);
+  const coursePairs = state.separateCourses ? getCoursePairs(state.students) : [];
+  const conflicts = getSeatingConflicts(state.assignments, seats, state.wishPairs, state.vetoPairs, coursePairs);
+  element("separate-courses").checked = state.separateCourses;
+  element("course-warning").textContent = conflicts.courses.length
+    ? `Nachbarpaare aus demselben Kurs: ${conflicts.courses.length}`
+    : "";
+  element("course-warning").hidden = conflicts.courses.length === 0;
   element("pair-warning").textContent = conflicts.vetoes.length
     ? `Vetoverstöße im aktuellen Plan: ${conflicts.vetoes.length}`
     : "";
@@ -430,7 +436,7 @@ onSubmit("add-student-form", () => {
 element("clear-class").addEventListener("click", () => {
   if (!window.confirm("Alle Schüler, Paarregeln und Sitzzuordnungen dieser Klasse löschen?")) return;
   perform(() => {
-    Object.assign(state, { students: [], wishPairs: [], vetoPairs: [] });
+    Object.assign(state, { students: [], wishPairs: [], vetoPairs: [], separateCourses: false });
     resetAssignments();
     return "Klassenliste geleert.";
   }, element("class-feedback"));
@@ -472,17 +478,18 @@ async function applySelectedFile(input, action, feedback) {
 const excelInput = element("excelFile");
 const excelFeedback = element("excel-feedback");
 
-async function importExcelStudents(file) {
+async function importExcelStudents(file, courseName) {
   if (!file.name.toLowerCase().endsWith(".xlsx")) throw new Error("Bitte eine Excel-Datei im Format .xlsx auswählen.");
   const currentStudents = state.students;
   const people = await parseXlsx(await file.arrayBuffer());
   if (people.length === 0) throw new Error("Keine Namen gefunden. Bitte die Spaltenüberschriften prüfen.");
   if (currentStudents !== state.students) throw new Error("Die Klassenliste wurde während des Imports geändert.");
   perform(() => {
-    // Erst alle Namen prüfen. Bei einem Fehler bleibt die bisherige Liste erhalten.
-    const draft = { students: [...state.students] };
-    for (const person of people) addStudent(draft, `${person.vorname} ${person.name}`);
-    state.students = draft.students;
+    state.students = importStudents(state.students, people, courseName);
+    if (courseName) {
+      element("excel-course").value = "";
+      return `Kursliste „${courseName}“ importiert.`;
+    }
     return `${people.length} Namen aus Excel hinzugefügt.`;
   }, excelFeedback);
 }
@@ -494,7 +501,8 @@ element("excel-student-form").addEventListener("submit", async event => {
   if (button.disabled) return;
   button.disabled = true;
   try {
-    await applySelectedFile(excelInput, importExcelStudents, excelFeedback);
+    const courseName = element("excel-course").value.trim();
+    await applySelectedFile(excelInput, file => importExcelStudents(file, courseName), excelFeedback);
   } finally {
     button.disabled = false;
   }
@@ -877,8 +885,9 @@ element("shuffle-btn").addEventListener("click", () => {
   perform(() => {
     const seats = getSeatsWithNeighbors(state.room);
     const fixedAssignments = Object.fromEntries(state.fixedSeats.map(id => [id, state.assignments[id]]));
+    const coursePairs = state.separateCourses ? getCoursePairs(state.students) : [];
     state.assignments = generateSeating(state.students, seats, {
-      wishPairs: state.wishPairs, vetoPairs: state.vetoPairs, fixedAssignments
+      wishPairs: state.wishPairs, vetoPairs: state.vetoPairs, coursePairs, fixedAssignments
     });
     selection.studentId = state.assignments[selection.seatId] ?? "";
     const { wishes } = getSeatingConflicts(state.assignments, seats, state.wishPairs, state.vetoPairs);
@@ -899,6 +908,11 @@ onSubmit("pair-form", () => {
   for (const input of pairStudents) input.value = "";
   return `${pairLabels[type]} hinzugefügt.`;
 });
+
+element("separate-courses").addEventListener("change", event => perform(() => {
+  state.separateCourses = event.target.checked;
+  return state.separateCourses ? "Kurstrennung aktiviert." : "Kurstrennung deaktiviert.";
+}, element("course-feedback")));
 
 for (const button of document.querySelectorAll("[data-dialog]")) {
   button.addEventListener("click", () => {
@@ -1073,7 +1087,7 @@ function connectClassLibrary(actions) {
     if (actionSelect.value === "new") {
       if (state.students.length && !window.confirm("Die neue Klasse ersetzt die aktuelle Liste und ihre Sitzzuordnungen. Fortfahren?")) return;
       perform(() => {
-        replaceClass({ className: "Neue Klasse", students: [], wishPairs: [], vetoPairs: [] });
+        replaceClass({ className: "Neue Klasse", students: [], wishPairs: [], vetoPairs: [], separateCourses: false });
         return "Neue Klasse angelegt.";
       }, feedback);
       return;

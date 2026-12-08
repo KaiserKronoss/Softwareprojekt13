@@ -31,15 +31,15 @@ function violatesVeto(firstSeat, secondSeat) {
   return areAtSameTable(firstSeat, secondSeat) || firstSeat.neighborTableIds?.has(tableOf(secondSeat)) === true;
 }
 
-function scoreAssignment(seatsByStudentId, wishPairs, vetoPairs) {
-  const vetoViolations = vetoPairs.reduce((count, [firstId, secondId]) => (
-    count + Number(violatesVeto(seatsByStudentId.get(firstId), seatsByStudentId.get(secondId)))
+function scoreAssignment(seatsByStudentId, wishPairs, restrictions) {
+  const violations = restrictions.reduce((count, [firstId, secondId, blocks]) => (
+    count + Number(blocks(seatsByStudentId.get(firstId), seatsByStudentId.get(secondId)))
   ), 0);
   const unfulfilledWishes = wishPairs.reduce((count, [firstId, secondId]) => (
     count + Number(!areNeighborSeats(seatsByStudentId.get(firstId), seatsByStudentId.get(secondId)))
   ), 0);
 
-  return { vetoViolations, unfulfilledWishes };
+  return { violations, unfulfilledWishes };
 }
 
 function toAssignments(seatsByStudentId) {
@@ -49,8 +49,8 @@ function toAssignments(seatsByStudentId) {
 }
 
 // Alle Zufallsversuche nutzen die vordersten Plätze und variieren die Belegung.
-function findRandomAssignment(students, seats, fixedSeatsByStudent, wishPairs, vetoPairs, seatDepth) {
-  const attempts = wishPairs.length || vetoPairs.length ? SEARCH_ATTEMPTS : 1;
+function findRandomAssignment(students, seats, fixedSeatsByStudent, wishPairs, restrictions, seatDepth) {
+  const attempts = wishPairs.length || restrictions.length ? SEARCH_ATTEMPTS : 1;
   const cutoff = seatDepth.get(seats[students.length - 1]);
   const frontSeats = seats.filter(seat => seatDepth.get(seat) < cutoff);
   const cutoffSeats = seats.filter(seat => seatDepth.get(seat) === cutoff);
@@ -67,60 +67,61 @@ function findRandomAssignment(students, seats, fixedSeatsByStudent, wishPairs, v
       ...fixedSeatsByStudent,
       ...students.map((student, index) => [student.id, shuffledSeats[index]])
     ]);
-    const score = scoreAssignment(seatsByStudentId, wishPairs, vetoPairs);
+    const score = scoreAssignment(seatsByStudentId, wishPairs, restrictions);
 
-    if (!bestScore || score.vetoViolations < bestScore.vetoViolations
-      || (score.vetoViolations === bestScore.vetoViolations
+    if (!bestScore || score.violations < bestScore.violations
+      || (score.violations === bestScore.violations
         && score.unfulfilledWishes < bestScore.unfulfilledWishes)) {
       bestAssignment = toAssignments(seatsByStudentId);
       bestScore = score;
-      if (score.vetoViolations === 0 && score.unfulfilledWishes === 0) break;
+      if (score.violations === 0 && score.unfulfilledWishes === 0) break;
     }
   }
 
   return { bestAssignment, bestScore };
 }
 
-export function getSeatingConflicts(assignments, seats, wishPairs, vetoPairs) {
+export function getSeatingConflicts(assignments, seats, wishPairs, vetoPairs, coursePairs = []) {
   const seatsByStudentId = new Map();
   for (const seat of seats) {
     if (Object.hasOwn(assignments, seat.id)) seatsByStudentId.set(assignments[seat.id], seat);
   }
   return {
     vetoes: vetoPairs.filter(([a, b]) => violatesVeto(seatsByStudentId.get(a), seatsByStudentId.get(b))),
+    courses: coursePairs.filter(([a, b]) => areNeighborSeats(seatsByStudentId.get(a), seatsByStudentId.get(b))),
     wishes: wishPairs.filter(([a, b]) => seatsByStudentId.has(a) && seatsByStudentId.has(b)
       && !areNeighborSeats(seatsByStudentId.get(a), seatsByStudentId.get(b)))
   };
 }
 
-function findSeatAssignment(students, availableSeats, fixedSeatsByStudent, wishPairs, vetoPairs, seatDepth, {
+function findSeatAssignment(students, availableSeats, fixedSeatsByStudent, wishPairs, restrictions, seatDepth, {
   depth: initialDepth, unfulfilledWishes, prioritizeWishes = false
 }) {
   const seatsByStudent = new Map(fixedSeatsByStudent);
   const freeSeats = new Set(availableSeats);
   const wishes = new Map(students.map(student => [student.id, []]));
-  const vetoes = new Map(students.map(student => [student.id, []]));
+  const exclusions = new Map(students.map(student => [student.id, []]));
   for (const [a, b] of wishPairs) {
     wishes.get(a).push(b);
     wishes.get(b).push(a);
   }
-  for (const [a, b] of vetoPairs) {
-    vetoes.get(a).push(b);
-    vetoes.get(b).push(a);
+  for (const [a, b, blocks] of restrictions) {
+    exclusions.get(a).push({ partner: b, blocks });
+    exclusions.get(b).push({ partner: a, blocks });
   }
 
   // Schüler ohne Paarregeln kommen zum Schluss auf die übrigen freien Plätze.
   const remaining = shuffle(students.map(student => student.id))
-    .filter(id => !seatsByStudent.has(id) && wishes.get(id).length + vetoes.get(id).length > 0);
+    .filter(id => !seatsByStudent.has(id) && wishes.get(id).length + exclusions.get(id).length > 0);
   const toPlace = [];
   const planned = new Set(seatsByStudent.keys());
-  const hasMovableVeto = remaining.some(id => vetoes.get(id).length > 0);
-  const canGroupByTable = !hasMovableVeto
+  const hasMovableExclusion = remaining.some(id => exclusions.get(id).length > 0);
+  const canGroupByTable = !hasMovableExclusion
     && !availableSeats.some(seat => seat.neighborSeatIds?.size || seatDepth.get(seat) !== seatDepth.get(availableSeats[0]));
 
   // Verbundene Personen möglichst direkt nacheinander prüfen.
   function priority(id) {
-    const partners = [...vetoes.get(id), ...wishes.get(id)];
+    const partners = [...exclusions.get(id).map(({ partner }) => partner), ...wishes.get(id)];
     return partners.length + 2 * partners.filter(partner => planned.has(partner)).length;
   }
   while (remaining.length) {
@@ -139,7 +140,9 @@ function findSeatAssignment(students, availableSeats, fixedSeatsByStudent, wishP
     && !areNeighborSeats(seatsByStudent.get(a), seatsByStudent.get(b))).length;
 
   function canUseSeat(id, seat) {
-    return vetoes.get(id).every(partner => partner !== id && !violatesVeto(seat, seatsByStudent.get(partner)));
+    return exclusions.get(id).every(({ partner, blocks }) => (
+      partner !== id && !blocks(seat, seatsByStudent.get(partner))
+    ));
   }
 
   function hasFreeSeat(id) {
@@ -203,7 +206,8 @@ function findSeatAssignment(students, availableSeats, fixedSeatsByStudent, wishP
     const occupiedTables = new Set([...seatsByStudent.values()].map(tableOf));
     const triedTables = new Set();
     const emptyTableSizes = new Set();
-    const unseatedVetoPartners = vetoes.get(id).filter(partner => !seatsByStudent.has(partner));
+    const unseatedPartners = exclusions.get(id)
+      .map(({ partner }) => partner).filter(partner => !seatsByStudent.has(partner));
 
     for (const { seat, broken } of choices) {
       if (attempts >= SEARCH_LIMIT || (bestDepth === frontDepth && bestBrokenWishes === brokenFixedWishes)) break;
@@ -222,7 +226,7 @@ function findSeatAssignment(students, availableSeats, fixedSeatsByStudent, wishP
 
       seatsByStudent.set(id, seat);
       freeSeats.delete(seat);
-      if (unseatedVetoPartners.every(hasFreeSeat)) {
+      if (unseatedPartners.every(hasFreeSeat)) {
         search(index + 1, depth + seatDepth.get(seat), brokenWishes + broken);
       }
       freeSeats.add(seat);
@@ -234,6 +238,9 @@ function findSeatAssignment(students, availableSeats, fixedSeatsByStudent, wishP
   if (!bestSeats) {
     if (initialDepth === Infinity) {
       if (attempts >= SEARCH_LIMIT) throw new Error("Die Suche hat ihr Limit erreicht. Bitte erneut versuchen oder Regeln anpassen.");
+      if (restrictions.some(([, , blocks]) => blocks === areNeighborSeats)) {
+        throw new Error("Mit der Kurstrennung und den übrigen Regeln gibt es keine gültige Verteilung.");
+      }
       throw new Error("Mit den fixierten Plätzen und Vetopaaren gibt es keine gültige Verteilung.");
     }
     return undefined;
@@ -248,7 +255,9 @@ function findSeatAssignment(students, availableSeats, fixedSeatsByStudent, wishP
   return toAssignments(bestSeats);
 }
 
-export function generateSeating(students, seats, { wishPairs = [], vetoPairs = [], fixedAssignments = {} } = {}) {
+export function generateSeating(students, seats, {
+  wishPairs = [], vetoPairs = [], coursePairs = [], fixedAssignments = {}
+} = {}) {
   if (seats.length < students.length) throw new Error("Es gibt nicht genug Sitze für alle Schüler.");
 
   const seatById = new Map(seats.map(seat => [seat.id, seat]));
@@ -264,6 +273,13 @@ export function generateSeating(students, seats, { wishPairs = [], vetoPairs = [
   if (vetoPairs.some(([a, b]) => violatesVeto(fixedSeatsByStudent.get(a), fixedSeatsByStudent.get(b)))) {
     throw new Error("Ein fixiertes Vetopaar sitzt am selben oder an benachbarten Tischen. Bitte einen der Plätze freigeben.");
   }
+  if (coursePairs.some(([a, b]) => areNeighborSeats(fixedSeatsByStudent.get(a), fixedSeatsByStudent.get(b)))) {
+    throw new Error("Zwei fixierte Personen aus demselben Kurs sitzen nebeneinander. Bitte einen der Plätze freigeben.");
+  }
+  const restrictions = [
+    ...vetoPairs.map(([a, b]) => [a, b, violatesVeto]),
+    ...coursePairs.map(([a, b]) => [a, b, areNeighborSeats])
+  ];
 
   const availableSeats = seats.filter(seat => !Object.hasOwn(fixedAssignments, seat.id));
   const unassignedStudents = students.filter(student => !fixedSeatsByStudent.has(student.id));
@@ -274,15 +290,15 @@ export function generateSeating(students, seats, { wishPairs = [], vetoPairs = [
   const seatDepth = new Map(availableSeats.map(seat => [seat, rank.get(roomDepth(seat))]));
   const frontToBack = availableSeats.sort((a, b) => seatDepth.get(a) - seatDepth.get(b));
   const { bestAssignment, bestScore } = findRandomAssignment(
-    unassignedStudents, frontToBack, fixedSeatsByStudent, wishPairs, vetoPairs, seatDepth
+    unassignedStudents, frontToBack, fixedSeatsByStudent, wishPairs, restrictions, seatDepth
   );
-  if (bestScore.vetoViolations === 0 && bestScore.unfulfilledWishes === 0) return bestAssignment;
+  if (bestScore.violations === 0 && bestScore.unfulfilledWishes === 0) return bestAssignment;
 
   const orderedSeats = shuffle(availableSeats).sort((a, b) => seatDepth.get(a) - seatDepth.get(b));
   const frontDepth = frontToBack.slice(0, unassignedStudents.length).reduce((sum, seat) => sum + seatDepth.get(seat), 0);
   const frontAssignment = findSeatAssignment(
-    students, orderedSeats, fixedSeatsByStudent, wishPairs, vetoPairs, seatDepth, {
-      depth: bestScore.vetoViolations === 0 ? frontDepth : Infinity,
+    students, orderedSeats, fixedSeatsByStudent, wishPairs, restrictions, seatDepth, {
+      depth: bestScore.violations === 0 ? frontDepth : Infinity,
       unfulfilledWishes: bestScore.unfulfilledWishes
     }
   ) ?? bestAssignment;
@@ -298,7 +314,7 @@ export function generateSeating(students, seats, { wishPairs = [], vetoPairs = [
   const lastRow = seatDepth.get(takenSeats[takenSeats.length - 1]);
   const seatsWithinOneRow = orderedSeats.filter(seat => seatDepth.get(seat) <= lastRow + 1);
   return findSeatAssignment(
-    students, seatsWithinOneRow, fixedSeatsByStudent, wishPairs, vetoPairs, seatDepth, {
+    students, seatsWithinOneRow, fixedSeatsByStudent, wishPairs, restrictions, seatDepth, {
       depth: takenSeats.reduce((sum, seat) => sum + seatDepth.get(seat), 0),
       unfulfilledWishes: wishes.length,
       prioritizeWishes: true

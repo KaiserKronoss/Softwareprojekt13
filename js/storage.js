@@ -62,7 +62,10 @@ export function readClass(data) {
     if (!student) invalid("einen Schüler");
     return {
       id: getId(student.id, studentIds, "eine Schüler-ID"),
-      name: getName(student.name, "einen Schülernamen")
+      name: getName(student.name, "einen Schülernamen"),
+      ...(student.courses === undefined ? {} : {
+        courses: getEntries(student.courses, "die Kurse").map(course => getName(course, "einen Kursnamen"))
+      })
     };
   });
 
@@ -78,12 +81,14 @@ export function readClass(data) {
       return pair;
     });
   }
-  return { className, students, wishPairs: readPairs(data.wishPairs), vetoPairs: readPairs(data.vetoPairs) };
+  const { separateCourses = false } = data;
+  if (typeof separateCourses !== "boolean") invalid("die Kurstrennung");
+  return { className, students, wishPairs: readPairs(data.wishPairs), vetoPairs: readPairs(data.vetoPairs), separateCourses };
 }
 
 export function classData(project) {
-  const { className, students, wishPairs, vetoPairs } = project;
-  return { className, students, wishPairs, vetoPairs };
+  const { className, students, wishPairs, vetoPairs, separateCourses } = project;
+  return { className, students, wishPairs, vetoPairs, separateCourses };
 }
 
 function readProject(data) {

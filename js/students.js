@@ -8,6 +8,11 @@ export function renderStudents(listElement, students, assignments) {
     const item = document.createElement("li");
     const name = document.createElement("span");
     name.textContent = student.name;
+    if (student.courses?.length) {
+      const courses = document.createElement("small");
+      courses.textContent = ` · ${student.courses.join(", ")}`;
+      name.append(courses);
+    }
     if (!seated.has(student.id)) name.classList.add("unseated");
     const remove = document.createElement("button");
     remove.type = "button";
@@ -27,6 +32,64 @@ export function addStudent(state, name) {
   let number = state.students.length + 1;
   while (state.students.some(student => student.id === `student-${number}`)) number++;
   state.students.push({ id: `student-${number}`, name });
+}
+
+function comparisonKey(value) {
+  return value.trim().replace(/\s+/g, " ").normalize("NFC").toLowerCase();
+}
+
+export function importStudents(students, people, courseName = "") {
+  const course = courseName.trim();
+  if (course.length > 120) throw new Error("Ein Kursname darf höchstens 120 Zeichen haben.");
+  const courseKey = comparisonKey(course);
+
+  const draft = { students: [...students] };
+  const byName = new Map();
+  if (course) {
+    for (const [index, student] of students.entries()) {
+      const key = comparisonKey(student.name);
+      byName.set(key, byName.has(key) ? -1 : index);
+    }
+  }
+
+  for (const { vorname, name } of people) {
+    const fullName = `${vorname} ${name}`.trim();
+    if (!course) {
+      addStudent(draft, fullName);
+      continue;
+    }
+
+    const key = comparisonKey(fullName);
+    let index = byName.get(key);
+    if (index === -1) throw new Error(`Der Name „${fullName}“ ist mehrfach vorhanden und kann keinem Kurs eindeutig zugeordnet werden.`);
+    if (index === undefined) {
+      index = draft.students.length;
+      addStudent(draft, fullName);
+      byName.set(key, index);
+    }
+    const student = draft.students[index];
+    const courses = student.courses ?? [];
+    if (!courses.some(item => comparisonKey(item) === courseKey)) {
+      draft.students[index] = { ...student, courses: [...courses, course] };
+    }
+  }
+  return draft.students;
+}
+
+export function getCoursePairs(students) {
+  const membersByCourse = new Map();
+  const pairs = [];
+  for (const student of students) {
+    const partners = new Set();
+    for (const course of new Set(student.courses?.map(comparisonKey))) {
+      const members = membersByCourse.get(course) ?? [];
+      for (const member of members) partners.add(member);
+      members.push(student.id);
+      membersByCourse.set(course, members);
+    }
+    for (const partner of partners) pairs.push([partner, student.id]);
+  }
+  return pairs;
 }
 
 export function removeStudent(state, id) {

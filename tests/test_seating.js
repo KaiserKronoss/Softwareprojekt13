@@ -131,7 +131,7 @@ test("improves the best random plan when a wish can still be fulfilled", () => {
     generateSeating(students, seats, { wishPairs })
   ));
 
-  assert.deepEqual(getSeatingConflicts(assignments, seats, wishPairs, []), { wishes: [], vetoes: [] });
+  assert.deepEqual(getSeatingConflicts(assignments, seats, wishPairs, []), { wishes: [], vetoes: [], courses: [] });
 });
 
 test("keeps the best random plan when fixed places prevent satisfying a wish", () => {
@@ -335,5 +335,44 @@ test("leaves a wish open when the next row would violate a veto with a fixed sea
 
   assert.equal(assignments["front-a-left"], "student-3");
   assert.deepEqual(Object.keys(assignments).sort(), ["front-a-left", "front-b-left", "front-c-left"]);
-  assert.deepEqual(getSeatingConflicts(assignments, seats, wishPairs, vetoPairs), { wishes: wishPairs, vetoes: [] });
+  assert.deepEqual(getSeatingConflicts(assignments, seats, wishPairs, vetoPairs), {
+    wishes: wishPairs, vetoes: [], courses: []
+  });
+});
+
+test("course separation forbids neighboring seats but allows non-neighbors at snapped tables", () => {
+  const seats = getSeatsWithNeighbors({
+    tables: [doubleTable("a", 100, 100), doubleTable("b", 225, 100)]
+  });
+  const coursePairs = [["student-1", "student-2"]];
+  const fixedAssignments = { "a-right": "student-1" };
+  const assignments = useRandomValues(Array(2100).fill(0.999), () => (
+    generateSeating(students.slice(0, 2), seats, { fixedAssignments, coursePairs })
+  ));
+
+  assert.deepEqual(assignments, { ...fixedAssignments, "b-right": "student-2" });
+  assert.deepEqual(getSeatingConflicts(assignments, seats, [], [], coursePairs).courses, []);
+  const neighbors = { ...fixedAssignments, "b-left": "student-2" };
+  assert.deepEqual(getSeatingConflicts(neighbors, seats, [], [], coursePairs).courses, coursePairs);
+  assert.throws(() => generateSeating(students.slice(0, 2), seats, {
+    coursePairs, fixedAssignments: neighbors
+  }), /fixierte Personen aus demselben Kurs/);
+});
+
+test("course separation overrides an incompatible wish and can be turned off", () => {
+  const seats = getSeatsWithNeighbors({
+    tables: [doubleTable("front", 100, 100), doubleTable("back", 100, 300)]
+  });
+  const coursePairs = [["student-1", "student-2"]];
+  const wishPairs = coursePairs;
+  const separated = generateSeating(students.slice(0, 2), seats, { wishPairs, coursePairs });
+  const together = generateSeating(students.slice(0, 2), seats, { wishPairs });
+
+  assert.deepEqual(getSeatingConflicts(separated, seats, wishPairs, [], coursePairs), {
+    wishes: wishPairs, vetoes: [], courses: []
+  });
+  assert.deepEqual(Object.keys(together).sort(), ["front-left", "front-right"]);
+  assert.throws(() => generateSeating(students.slice(0, 2), seats.slice(0, 2), {
+    coursePairs
+  }), /Mit der Kurstrennung.*keine gültige Verteilung/);
 });

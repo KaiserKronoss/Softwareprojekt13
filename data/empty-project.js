@@ -15,5 +15,6 @@ export const state = {
   assignments: {},
   fixedSeats: [],
   wishPairs: [],
-  vetoPairs: []
+  vetoPairs: [],
+  separateCourses: false
 };
