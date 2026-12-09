@@ -141,6 +141,7 @@ button:hover {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
+textarea:focus-visible,
 .entry-list:focus-visible {
     outline: 2px solid var(--accent-color);
     outline-offset: 2px;
@@ -158,16 +159,7 @@ button.destructive {
 }
 
 .tools-flow-step {
-    --button-background: transparent;
-    --button-hover: var(--muted-background);
-    --button-text-color: var(--muted-text-color);
-
     padding-inline: var(--space-2);
-    font-weight: 400;
-}
-
-.tools-flow-step:is(:hover, :focus-visible) {
-    color: var(--text-color);
 }
 
 .outline {
@@ -281,6 +273,47 @@ button.destructive {
 
 #object-placement .hint {
     margin-bottom: var(--space-3);
+}
+
+#table-seat-options {
+    display: flex;
+    gap: var(--space-2);
+    margin-block-end: var(--space-3);
+}
+
+#table-seat-options button {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    justify-items: start;
+    gap: var(--space-1);
+    padding: var(--space-2);
+    text-align: start;
+}
+
+#table-seat-options button[aria-pressed="true"] {
+    --button-background: var(--muted-background);
+    --button-border: var(--accent-color);
+}
+
+#table-seat-options small {
+    max-inline-size: 100%;
+    overflow: hidden;
+    color: var(--muted-text-color);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#seat-panel {
+    margin-block-end: var(--space-4);
+    padding-block-end: var(--space-4);
+    border-block-end: 1px solid var(--panel-border);
+}
+
+#seat-title {
+    margin: 0 0 var(--space-2);
+    font-size: 1rem;
 }
 
 .seat-occupancy {
@@ -446,6 +479,17 @@ button.destructive-outline {
     font-weight: 700;
 }
 
+.student-row-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.student-row-actions .outline {
+    min-height: var(--control-height-sm);
+    padding-inline: var(--space-2);
+}
+
 .entry-list > li > .row-remove {
     grid-column: 2;
     grid-row: 1;
@@ -512,7 +556,8 @@ input {
 }
 
 input:not([type="checkbox"], [type="radio"], [type="range"]),
-select {
+select,
+textarea {
     width: 100%;
     min-width: 0;
     min-height: var(--control-height);
@@ -523,6 +568,11 @@ select {
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-sm);
     font: inherit;
+}
+
+textarea {
+    display: block;
+    resize: vertical;
 }
 
 input::placeholder {
@@ -585,7 +635,8 @@ label {
 }
 
 label > input,
-label > select {
+label > select,
+label > textarea {
     margin-top: var(--space-1);
 }
 
@@ -819,9 +870,24 @@ dialog::backdrop {
     overflow-wrap: anywhere;
 }
 
-#current-class-name {
+#rename-class {
+    --button-background: transparent;
+    --button-hover: var(--muted-background);
+    --button-text-color: var(--text-color);
+
+    max-inline-size: 100%;
+    min-height: var(--control-height-sm);
+    gap: var(--space-2);
+    padding: 0;
+    border: 0;
     font-size: 1rem;
     font-weight: 700;
+    text-align: start;
+}
+
+#rename-class svg {
+    flex-shrink: 0;
+    color: var(--muted-text-color);
 }
 
 .class-storage-columns {
@@ -913,6 +979,29 @@ dialog::backdrop {
 
 .room-template-preview :is(.seat, .board-label) {
     display: none;
+}
+
+#layout-table-settings {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    margin-block-start: var(--space-3);
+}
+
+#layout-preview {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-1);
+}
+
+#layout-result-preview {
+    display: block;
+    inline-size: 100%;
+    block-size: 6rem;
+}
+
+#layout-preview-error {
+    grid-column: 1 / -1;
 }
 
 .dialog-choice {
@@ -1231,8 +1320,8 @@ input[type="checkbox"] {
     display: none;
 }
 
-@media screen and (prefers-color-scheme: dark) {
-    :root {
+@media screen {
+    :root[data-theme="dark"] {
         --page-background: oklch(0.145 0 0);
         --panel-background: oklch(0.205 0 0);
         --sidebar-background: var(--panel-background);
@@ -1251,7 +1340,7 @@ input[type="checkbox"] {
         color-scheme: dark;
     }
 
-    .sidebar-wordmark {
+    :root[data-theme="dark"] .sidebar-wordmark {
         filter: brightness(0) invert(94%);
     }
 }
@@ -1269,7 +1358,8 @@ input[type="checkbox"] {
     }
 
     input:not([type="checkbox"], [type="radio"], [type="range"]),
-    select {
+    select,
+    textarea {
         font-size: 1rem;
     }
 }
@@ -1277,10 +1367,6 @@ input[type="checkbox"] {
 @media (max-width: 600px) {
     .tools-flow {
         gap: var(--space-1);
-    }
-
-    .tools-flow button {
-        padding-inline: var(--space-2);
     }
 
     .object-settings {

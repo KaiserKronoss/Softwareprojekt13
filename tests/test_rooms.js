@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  addRoomObject, fitRoomObject, getRoomObjectPlacementError, getRoomPlacementConflicts,
-  getTablePlacementError, getTableSeatPositions, ROOM_OBJECT_TYPES
+  addRoomObject, createLayout, fitRoomObject, getRoomItemsForMovement, getRoomObjectPlacementError, getRoomPlacementConflicts,
+  getSeats, getTablePlacementError, getTableSeatPositions, ROOM_OBJECT_TYPES, roomWithItemPositions
 } from "../js/rooms.js";
 import { readRoom } from "../js/storage.js";
 
@@ -89,16 +89,97 @@ test("reports visible chair overlaps between tables and permits touching edges",
     id: "table-1", x: 100, y: 100, width: 125, height: 65, rotation: 0,
     seats: getTableSeatPositions(125, 65, 2)
   };
-  const second = { ...first, id: "table-2", x: 130, y: 177 };
+  const second = { ...first, id: "table-2", x: 130, y: 174 };
   const layout = { ...room, tables: [first, second], objects: [] };
   assert.match(getTablePlacementError(layout, [second]), /Stuhl überlappt eine Tischplatte/);
   assert.deepEqual(getRoomPlacementConflicts(layout).tableIds, new Set([first.id, second.id]));
-  assert.equal(getTablePlacementError(layout, [{ ...second, y: 180 }]), "");
+  assert.equal(getTablePlacementError(layout, [{ ...second, y: 176 }]), "");
 
-  const facing = { ...second, x: first.x, y: 191, rotation: 180 };
+  const facing = { ...second, x: first.x, y: 181, rotation: 180 };
   assert.match(getTablePlacementError(layout, [facing]), /Stühle überlappen sich/);
 
   const rotated = { ...first, rotation: 90 };
   const atLeft = { id: "table-2", x: 110, y: 150, width: 10, height: 10, rotation: 0, seats: [] };
   assert.match(getTablePlacementError({ ...layout, tables: [rotated] }, [atLeft]), /Stuhl überlappt eine Tischplatte/);
+});
+
+test("moves a table and a rotated room object by one offset, bounded by the room walls", () => {
+  const table = {
+    id: "shared", x: 60, y: 370, width: 125, height: 65, rotation: 0,
+    seats: getTableSeatPositions(125, 65, 2)
+  };
+  const piano = { id: "shared", type: "fluegel", x: 125, y: 100, width: 274, height: 156, rotation: 90 };
+  const layout = { ...room, tables: [table], objects: [board, piano] };
+  const original = structuredClone(layout);
+  const moved = getRoomItemsForMovement(layout, [{ ...table, type: "table" }, piano], 500, 500);
+  const updated = roomWithItemPositions(layout, moved);
+
+  assert.deepEqual(updated.tables, [{ ...table, x: 164, y: 480 }]);
+  assert.deepEqual(updated.objects, [board, { ...piano, x: 229, y: 210 }]);
+  assert.deepEqual(layout, original);
+});
+
+test("snaps a group of selected tables to a stationary table with one shared offset", () => {
+  const first = {
+    id: "first", type: "table", x: 25, y: 120, width: 100, height: 65, rotation: 0,
+    seats: getTableSeatPositions(100, 65, 2)
+  };
+  const second = { ...first, id: "second", x: 125 };
+  const target = { ...first, id: "target", x: 300, y: 125 };
+  const layout = { ...room, tables: [first, second, target], objects: [] };
+  const moved = getRoomItemsForMovement(layout, [first, second], 70, 0);
+
+  assert.deepEqual(moved.map(({ x, y }) => [x, y]), [[100, 125], [200, 125]]);
+  assert.equal(getRoomPlacementConflicts(roomWithItemPositions(layout, moved)).message, "");
+});
+
+test("tries the table snap for a mixed selection and skips a snap that hits another object", () => {
+  const table = {
+    id: "table", type: "table", x: 40, y: 100, width: 100, height: 65, rotation: 0,
+    seats: getTableSeatPositions(100, 65, 2)
+  };
+  const target = { ...table, id: "target", x: 250 };
+  const cabinet = { id: "cabinet", type: "cabinet", x: 40, y: 240, width: 40, height: 45 };
+  const obstacle = { ...cabinet, id: "obstacle", x: 187 };
+  const layout = { ...room, tables: [table, target], objects: [cabinet] };
+  const items = [table, cabinet];
+
+  assert.deepEqual(getRoomItemsForMovement(layout, items, 105, 0).map(({ x }) => x), [150, 150]);
+  const blocked = { ...layout, objects: [cabinet, obstacle] };
+  assert.deepEqual(getRoomItemsForMovement(blocked, items, 105, 0).map(({ x }) => x), [145, 145]);
+});
+
+test("builds each template with the requested number of tables, including incomplete groups", () => {
+  const layoutRoom = { ...room, widthCm: 900, heightCm: 800, objects: [] };
+  for (const template of ["rows", "exam", "groups", "e"]) {
+    for (const count of [1, 3, 7, 17]) {
+      const layout = createLayout(layoutRoom, template, count);
+      assert.equal(layout.tables.length, count, template);
+      const seats = getSeats(layout);
+      assert.equal(seats.length, count * 2, template);
+      assert.equal(new Set(seats.map(seat => seat.id)).size, seats.length, template);
+      assert.equal(getRoomPlacementConflicts(layout).message, "", template);
+    }
+  }
+});
+
+test("keeps the standard table counts and the larger spacing of the exam layout", () => {
+  const layoutRoom = { ...room, widthCm: 900, heightCm: 800 };
+  for (const template of ["rows", "exam", "groups"]) {
+    assert.equal(createLayout(layoutRoom, template).tables.length, 15);
+  }
+  assert.equal(createLayout(layoutRoom, "e").tables.length, 16);
+  const spacing = template => {
+    const [first, second] = createLayout(layoutRoom, template, 7).tables;
+    return second.x - first.x;
+  };
+  assert.ok(spacing("exam") > spacing("rows"));
+});
+
+test("rejects invalid counts and counts that cannot fit the chosen room", () => {
+  for (const count of [0, -2, 1.5, NaN, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => createLayout(room, "rows", count), /ganze Tischanzahl/);
+  }
+  assert.throws(() => createLayout(room, "exam", 10_000), /Raum zu klein/);
+  assert.throws(() => createLayout(room, "e", 17), /mindestens/);
 });

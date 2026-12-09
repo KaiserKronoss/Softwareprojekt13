@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { classData, importData, readClass } from "../js/storage.js";
+import { generateSeating, getSeatingConflicts } from "../js/seating.js";
+import { formatStudentGrades, getStudentStrength } from "../js/student-grades.js";
 import { importStudents, setStudentGrade } from "../js/students.js";
 
 const anna = { vorname: "Anna", name: "Bauer" };
@@ -57,4 +59,37 @@ test("migrates legacy grades to quality and keeps explicit quality grades", () =
   assert.ok(migrated.every(student => !("grade" in student) && !("quantityGrade" in student)));
   assert.equal(readClass({ className: "Klasse", students: [{ ...students[0], qualityGrade: "+" }] })
     .students[0].qualityGrade, "+");
+});
+
+test("formats quality before quantity and marks a missing grade explicitly", () => {
+  assert.equal(formatStudentGrades({ qualityGrade: "++", quantityGrade: "+" }), "++/+");
+  assert.equal(formatStudentGrades({ qualityGrade: "--" }), "--/·");
+  assert.equal(formatStudentGrades({ quantityGrade: "0" }), "·/0");
+  assert.equal(formatStudentGrades({}), "");
+});
+
+test("prefers strong and weak neighbors while keeping fixed seats and fulfilled wishes", t => {
+  t.mock.method(Math, "random", () => 0.999);
+  const students = [
+    { id: "adam", qualityGrade: "++", quantityGrade: "-" },
+    { id: "ben", qualityGrade: "+" },
+    { id: "clara", quantityGrade: "--" },
+    { id: "dana", qualityGrade: "-" }
+  ];
+  const seats = ["front", "rear"].flatMap((tableId, row) =>
+    ["left", "right"].map(side => ({ id: `${tableId}-${side}`, tableId, y: row * 100 })));
+  const fixedAssignments = { "front-left": "adam" };
+  const options = { fixedAssignments, preferBalancedPerformance: true };
+  assert.equal(generateSeating(students, seats, { fixedAssignments })["front-right"], "ben");
+  const plan = generateSeating(students, seats, options);
+  const strengths = new Map(students.map(student => [student.id, getStudentStrength(student)]));
+  assert.equal(plan["front-left"], "adam");
+  assert.equal(strengths.get(plan["front-right"]), -1);
+  assert.notEqual(strengths.get(plan["rear-left"]), strengths.get(plan["rear-right"]));
+  assert.equal(getStudentStrength({ qualityGrade: "++", quantityGrade: "--" }), 0);
+  assert.equal(getStudentStrength({}), 0);
+
+  const wishPairs = [["adam", "ben"]];
+  const withWish = generateSeating(students, seats, { ...options, wishPairs });
+  assert.deepEqual(getSeatingConflicts(withWish, seats, wishPairs, []).wishes, []);
 });

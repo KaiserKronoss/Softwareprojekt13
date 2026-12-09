@@ -55,7 +55,7 @@ export function readRoom(data) {
   return room;
 }
 
-export function readClass(data) {
+function readClassSettings(data) {
   if (!data || typeof data !== "object") invalid("die Klasse");
   const className = getName(data.className, "den Klassennamen");
   const studentIds = new Set();
@@ -84,31 +84,54 @@ export function readClass(data) {
       return pair;
     });
   }
-  const { separateCourses = false, preferMixedNeighbors = false } = data;
+  const { separateCourses = false, preferMixedNeighbors = false, preferBalancedPerformance = false } = data;
   if (typeof separateCourses !== "boolean") invalid("die Kurstrennung");
   if (typeof preferMixedNeighbors !== "boolean") invalid("die gemischte Sitzverteilung");
+  if (typeof preferBalancedPerformance !== "boolean") invalid("die Sitzverteilung nach Leistung");
   return { className, students, wishPairs: readPairs(data.wishPairs), vetoPairs: readPairs(data.vetoPairs),
-    separateCourses, preferMixedNeighbors };
+    separateCourses, preferMixedNeighbors, preferBalancedPerformance };
+}
+
+export function readClass(data) {
+  const saved = readClassSettings(data);
+  if (data.seatingPlan === undefined) return saved;
+  const plan = data.seatingPlan;
+  if (!plan || typeof plan !== "object" || Array.isArray(plan)) invalid("die Sitzverteilung");
+  const room = readRoom(plan.room);
+  return { ...saved, seatingPlan: { room, ...readSeatAssignments(plan, room, saved.students) } };
 }
 
 export function classData(project) {
-  const { className, students, wishPairs, vetoPairs, separateCourses, preferMixedNeighbors } = project;
-  return { className, students, wishPairs, vetoPairs, separateCourses, preferMixedNeighbors };
+  const {
+    className, students, wishPairs, vetoPairs, separateCourses, preferMixedNeighbors, preferBalancedPerformance = false,
+    room, assignments = {}, fixedSeats = []
+  } = project;
+  const saved = { className, students, wishPairs, vetoPairs, separateCourses, preferMixedNeighbors, preferBalancedPerformance };
+  if (room && Object.keys(assignments).length) return { ...saved, seatingPlan: { room, assignments, fixedSeats } };
+  if (!room && project.seatingPlan) return { ...saved, seatingPlan: project.seatingPlan };
+  return saved;
+}
+
+function readSeatAssignments(data, room, students) {
+  const assignments = {};
+  const entries = data.assignments ?? {};
+  if (typeof entries !== "object" || Array.isArray(entries)) invalid("die Sitzzuordnungen");
+  const seatIds = new Set(getSeats(room).map(seat => seat.id));
+  const studentIds = new Set(students.map(student => student.id));
+  for (const [seatId, studentId] of Object.entries(entries)) {
+    if (!seatIds.has(seatId) || !studentIds.has(studentId)) invalid("eine Sitzzuordnung");
+    assignments[seatId] = studentId;
+    studentIds.delete(studentId);
+  }
+  const fixedSeats = [...new Set(getEntries(data.fixedSeats ?? [], "die fixierten Plätze"))];
+  if (!fixedSeats.every(id => Object.hasOwn(assignments, id))) invalid("die fixierten Plätze");
+  return { assignments, fixedSeats };
 }
 
 function readProject(data) {
-  const project = { ...readClass(data), room: readRoom(data.room), assignments: {}, fixedSeats: [] };
-  const seatIds = new Set(getSeats(project.room).map(seat => seat.id));
-  const studentIds = new Set(project.students.map(student => student.id));
-  // Alte Daten können noch keine fixierten Plätze oder Paarregeln enthalten.
-  for (const [seatId, studentId] of Object.entries(data.assignments ?? {})) {
-    if (!seatIds.has(seatId) || !studentIds.has(studentId)) invalid("eine Sitzzuordnung");
-    project.assignments[seatId] = studentId;
-    studentIds.delete(studentId);
-  }
-  project.fixedSeats = [...new Set(getEntries(data.fixedSeats ?? [], "die fixierten Plätze"))];
-  if (!project.fixedSeats.every(id => Object.hasOwn(project.assignments, id))) invalid("die fixierten Plätze");
-  return project;
+  const settings = readClassSettings(data);
+  const room = readRoom(data.room);
+  return { ...settings, room, ...readSeatAssignments(data, room, settings.students) };
 }
 
 export function loadWorkspace() {

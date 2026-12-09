@@ -17,5 +17,6 @@ export const state = {
   wishPairs: [],
   vetoPairs: [],
   separateCourses: false,
-  preferMixedNeighbors: false
+  preferMixedNeighbors: false,
+  preferBalancedPerformance: false
 };

@@ -1,13 +1,14 @@
 // Team A: Schülerliste, Hinzufügen und Entfernen.
 import { clearSeat } from "./seating.js";
+import { STUDENT_GRADE_FIELDS, STUDENT_GRADES } from "./student-grades.js";
 
-export const STUDENT_GRADES = ["--", "-", "0", "+", "++"];
-export const STUDENT_GRADE_FIELDS = { qualityGrade: "Qualität", quantityGrade: "Quantität" };
+export { STUDENT_GRADE_FIELDS, STUDENT_GRADES } from "./student-grades.js";
+export const STUDENT_GENDERS = { F: "Weiblich", M: "Männlich", D: "Divers" };
 const LEGACY_GRADES = ["++", "+", "0", "0", "-", "--"];
 
 export function readStudentGender(value) {
   const gender = typeof value === "string" ? value.trim().toUpperCase() : "";
-  return gender === "M" || gender === "F" ? { gender } : {};
+  return Object.hasOwn(STUDENT_GENDERS, gender) ? { gender } : {};
 }
 
 export function legacyGradeToSymbol(grade) {
@@ -39,7 +40,7 @@ export function renderStudents(listElement, students) {
     const item = document.createElement("li");
     const name = document.createElement("span");
     name.textContent = student.name;
-    const details = [student.gender, ...(student.courses ?? [])].filter(Boolean);
+    const details = [STUDENT_GENDERS[student.gender], ...(student.courses ?? [])].filter(Boolean);
     if (details.length) {
       const description = document.createElement("small");
       description.textContent = ` · ${details.join(", ")}`;
@@ -82,13 +83,25 @@ export function renderStudents(listElement, students) {
       grades.append(control);
     }
 
+    const actions = document.createElement("div");
+    actions.className = "student-row-actions";
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "outline";
+    edit.dataset.studentId = student.id;
+    edit.dataset.studentAction = "edit";
+    edit.setAttribute("aria-label", `${student.name} bearbeiten`);
+    edit.setAttribute("aria-haspopup", "dialog");
+    edit.textContent = "Bearbeiten";
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "row-remove";
     remove.dataset.studentId = student.id;
+    remove.dataset.studentAction = "remove";
     remove.setAttribute("aria-label", `${student.name} entfernen`);
     remove.textContent = "×";
-    item.append(name, grades, remove);
+    actions.append(edit, remove);
+    item.append(name, actions, grades);
     listElement.append(item);
   }
 }
@@ -116,6 +129,25 @@ export function setStudentGrade(state, id, field, grade) {
 
 function comparisonKey(value) {
   return value.trim().replace(/\s+/g, " ").normalize("NFC").toLowerCase();
+}
+
+export function setStudentDetails(state, id, { gender, courses }) {
+  const index = state.students.findIndex(student => student.id === id);
+  if (index === -1) throw new Error("Schüler nicht gefunden.");
+  const uniqueCourses = new Map();
+  for (const name of courses) {
+    const course = name.trim();
+    if (!course) continue;
+    if (course.length > 120) throw new Error("Ein Kursname darf höchstens 120 Zeichen haben.");
+    const key = comparisonKey(course);
+    if (!uniqueCourses.has(key)) uniqueCourses.set(key, course);
+  }
+  const updated = { ...state.students[index] };
+  delete updated.gender;
+  delete updated.courses;
+  Object.assign(updated, readStudentGender(gender));
+  if (uniqueCourses.size) updated.courses = [...uniqueCourses.values()];
+  state.students = state.students.with(index, updated);
 }
 
 export function importStudents(students, people) {

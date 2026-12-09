@@ -4,8 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SekiMix</title>
-  <link rel="icon" type="image/png" href="./assets/logolightmode.png">
-  <link rel="icon" type="image/png" href="./assets/logodarkmode.png" media="(prefers-color-scheme: dark)">
+  <link id="app-icon" rel="icon" type="image/png" href="./assets/logolightmode.png">
   <link rel="stylesheet" href="./css/style.css">
   <link rel="stylesheet" href="./css/editor.css">
   <link rel="stylesheet" href="./css/print.css">
@@ -18,25 +17,23 @@
   <main class="app-layout">
     <nav class="tools-bar screen-only" aria-label="Sitzplan-Werkzeuge">
       <div class="tools-flow" role="group" aria-label="Sitzplan erstellen">
-        <button type="button" class="tools-flow-step" data-dialog="students-dialog" aria-haspopup="dialog" aria-controls="students-dialog">1. Schüler verwalten</button>
+        <button type="button" class="tools-flow-step outline" data-dialog="students-dialog" aria-haspopup="dialog" aria-controls="students-dialog">1. Schüler/Klasse verwalten</button>
         <span class="tools-flow-chevron" aria-hidden="true"></span>
-        <button type="button" class="tools-flow-step" data-dialog="room-dialog" aria-haspopup="dialog" aria-controls="room-dialog">2. Raum verwalten</button>
+        <button type="button" class="tools-flow-step outline" data-dialog="room-dialog" aria-haspopup="dialog" aria-controls="room-dialog">2. Raum verwalten</button>
         <span class="tools-flow-chevron" aria-hidden="true"></span>
-        <button id="shuffle-btn" type="button" class="tools-flow-step">3. Schüler zufällig verteilen</button>
+        <button id="shuffle-btn" type="button" class="tools-flow-step outline">3. Schüler zufällig verteilen</button>
       </div>
       <div class="header-actions">
         <button id="undo-btn" type="button" class="outline">Rückgängig</button>
         <button id="export-btn" type="button" class="outline" data-dialog="export-dialog" aria-haspopup="dialog" aria-controls="export-dialog">Export</button>
+        <button id="theme-toggle" type="button" class="outline" title="Farbschema wechseln">Design: Auto</button>
       </div>
     </nav>
 
     <aside class="editor-sidebar screen-only" aria-label="Raumobjekte und Sitzplätze bearbeiten">
       <div class="sidebar-content">
         <div class="sidebar-brand">
-          <picture>
-            <source srcset="./assets/logodarkmode.png" media="screen and (prefers-color-scheme: dark)">
-            <img class="sidebar-logo" src="./assets/logolightmode.png" alt="" width="36" height="36">
-          </picture>
+          <img id="sidebar-logo" class="sidebar-logo" src="./assets/logolightmode.png" alt="" width="36" height="36">
           <img class="sidebar-wordmark" src="./assets/sekimix-wordmark.png" alt="SekiMix" width="92" height="24">
           <button id="add-object" type="button" class="outline" aria-label="Objekt hinzufügen" title="Objekt hinzufügen" data-dialog="new-object-dialog" aria-haspopup="dialog" aria-controls="new-object-dialog"></button>
         </div>
@@ -47,6 +44,42 @@
         </div>
         <section id="table-panel" aria-labelledby="table-title">
           <h2 id="table-title" tabindex="-1" hidden>Tisch bearbeiten</h2>
+          <div id="table-seat-options" role="group" aria-label="Sitzplätze am Tisch" hidden>
+            <button type="button" class="outline" aria-pressed="false" aria-controls="seat-panel">
+              <span>Platz 1</span><small></small>
+            </button>
+            <button type="button" class="outline" aria-pressed="false" aria-controls="seat-panel">
+              <span>Platz 2</span><small></small>
+            </button>
+          </div>
+          <section id="seat-panel" aria-labelledby="seat-title" hidden>
+            <h3 id="seat-title">Sitzplatz bearbeiten</h3>
+            <div class="seat-occupancy">
+              <div>
+                <p class="hint">Aktuell hier</p>
+                <p id="seat-occupant"></p>
+              </div>
+              <button id="clear-seat" type="button" class="destructive-outline">Platz leeren</button>
+            </div>
+            <form id="seat-form" class="seat-section">
+              <div class="seat-picker">
+                <label id="seat-student-label" for="seat-student">Schüler auswählen</label>
+                <input id="seat-student" list="student-options" placeholder="Name eingeben" autocomplete="off" aria-describedby="seat-student-detail" required>
+                <p id="seat-student-detail" class="hint form-feedback"></p>
+              </div>
+              <button id="place-btn" type="submit" aria-describedby="seat-action-detail">Hier platzieren</button>
+              <p id="seat-action-detail" class="hint form-feedback"></p>
+              <p id="seat-feedback" class="status form-feedback" role="status"></p>
+            </form>
+            <div class="seat-section">
+              <label class="seat-fix-label">
+                Platz fixieren
+                <input id="fix-seat" class="visually-hidden" type="checkbox" role="switch" aria-describedby="seat-fix-detail">
+                <span class="seat-switch" aria-hidden="true"></span>
+              </label>
+              <p id="seat-fix-detail" class="hint"></p>
+            </div>
+          </section>
           <form id="table-form">
             <fieldset id="table-fields" hidden disabled>
               <legend class="visually-hidden">Tischeigenschaften</legend>
@@ -115,34 +148,6 @@
           </form>
         </section>
 
-        <section id="seat-panel" aria-labelledby="seat-title" hidden>
-          <h2 id="seat-title">Sitzplatz bearbeiten</h2>
-          <div class="seat-occupancy">
-            <div>
-              <p class="hint">Aktuell hier</p>
-              <p id="seat-occupant"></p>
-            </div>
-            <button id="clear-seat" type="button" class="destructive-outline">Platz leeren</button>
-          </div>
-          <form id="seat-form" class="seat-section">
-            <div class="seat-picker">
-              <label id="seat-student-label" for="seat-student">Schüler auswählen</label>
-              <input id="seat-student" list="student-options" placeholder="Name eingeben" autocomplete="off" aria-describedby="seat-student-detail" required>
-              <p id="seat-student-detail" class="hint form-feedback"></p>
-            </div>
-            <button id="place-btn" type="submit" aria-describedby="seat-action-detail">Hier platzieren</button>
-            <p id="seat-action-detail" class="hint form-feedback"></p>
-            <p id="seat-feedback" class="status form-feedback" role="status"></p>
-          </form>
-          <div class="seat-section">
-            <label class="seat-fix-label">
-              Platz fixieren
-              <input id="fix-seat" class="visually-hidden" type="checkbox" role="switch" aria-describedby="seat-fix-detail">
-              <span class="seat-switch" aria-hidden="true"></span>
-            </label>
-            <p id="seat-fix-detail" class="hint"></p>
-          </div>
-        </section>
       </div>
       <footer class="sidebar-footer">
         <h1 id="project-title">SekiMix</h1>
@@ -152,13 +157,15 @@
 
     <section class="workspace print-page" aria-label="Raumansicht">
       <img class="print-logo print-only" src="./assets/logolightmode.png" alt="SekiMix" width="48" height="48">
+      <p id="room-placement-feedback" class="room-placement-feedback screen-only" role="status"></p>
       <svg id="room-svg" class="screen-only" role="group" aria-label="Raumansicht mit Tischen, Sitzplätzen und Raumobjekten"></svg>
       <svg id="room-svg-print" class="print-only" role="group" aria-label="Raumansicht für den Export"></svg>
-      <p id="room-placement-feedback" class="room-placement-feedback screen-only" role="status"></p>
+      <p class="print-grade-legend print-only" hidden>Vor dem Schrägstrich steht die Qualität, danach die Quantität. · bedeutet „keine Angabe“.</p>
     </section>
     <section class="print-page print-only" aria-label="Raumansicht mit gedrehten Beschriftungen">
       <img class="print-logo" src="./assets/logolightmode.png" alt="SekiMix" width="48" height="48">
       <svg id="room-svg-flipped" role="group" aria-label="Raumansicht mit gedrehten Beschriftungen"></svg>
+      <p class="print-grade-legend print-only" hidden>Vor dem Schrägstrich steht die Qualität, danach die Quantität. · bedeutet „keine Angabe“.</p>
     </section>
     <p id="success-toast" class="success-toast screen-only" role="status"></p>
   </main>
@@ -209,6 +216,18 @@
             <fieldset class="dialog-choice">
               <legend>Tischanordnung</legend>
               <div id="room-layout-options" class="preview-options"></div>
+              <div id="layout-table-settings" hidden>
+                <label>Anzahl der Tische
+                  <input id="layout-table-count" name="tableCount" type="number" min="1" step="1"
+                    aria-describedby="layout-table-count-hint" disabled>
+                  <small id="layout-table-count-hint" class="hint">Leer lassen für die Standardanzahl.</small>
+                </label>
+                <div id="layout-preview" hidden>
+                  <svg id="layout-result-preview" class="room-template-preview" role="img" aria-label="Vorschau der Tischanordnung"></svg>
+                  <p id="layout-preview-count" class="hint" role="status"></p>
+                </div>
+                <p id="layout-preview-error" class="error" role="status" hidden></p>
+              </div>
             </fieldset>
             <p id="layout-feedback" class="status form-feedback" role="status"></p>
           </form>
@@ -313,14 +332,14 @@
 
   <dialog id="students-dialog" class="screen-only tabbed-dialog" aria-labelledby="students-title">
     <div class="dialog-header">
-      <h2 id="students-title">Schüler verwalten</h2>
+      <h2 id="students-title">Schüler/Klasse verwalten</h2>
       <form method="dialog"><button type="submit" class="dialog-close" aria-label="Schließen">&times;</button></form>
     </div>
-    <div class="dialog-tabs" role="tablist" aria-label="Schüler verwalten">
+    <div class="dialog-tabs" role="tablist" aria-label="Schüler/Klasse verwalten">
       <button id="student-list-tab" type="button" role="tab" aria-controls="student-list-panel" aria-selected="true">Schülerliste</button>
       <button id="student-pairs-tab" type="button" role="tab" aria-controls="student-pairs-panel" aria-selected="false" tabindex="-1">Wunsch- und Vetopaare</button>
       <button id="student-courses-tab" type="button" role="tab" aria-controls="student-courses-panel" aria-selected="false" tabindex="-1">Sitzregeln</button>
-      <button id="class-storage-tab" type="button" role="tab" aria-controls="class-storage-panel" aria-selected="false" tabindex="-1">Klasse speichern/laden</button>
+      <button id="class-storage-tab" type="button" role="tab" aria-controls="class-storage-panel" aria-selected="false" tabindex="-1">Klasse</button>
     </div>
     <div class="dialog-panels">
       <section id="student-list-panel" role="tabpanel" aria-labelledby="student-list-tab">
@@ -377,6 +396,9 @@
           <p id="course-warning" class="error" role="status" hidden></p>
           <label class="check-label"><input id="prefer-mixed-neighbors" type="checkbox"> Möglichst oft einen Jungen neben ein Mädchen setzen</label>
           <p id="mixed-neighbors-feedback" class="status form-feedback" role="status"></p>
+          <label class="check-label"><input id="prefer-balanced-performance" type="checkbox"> Leistungsstarke möglichst neben leistungsschwache Schüler setzen</label>
+          <p class="hint">Der Mittelwert der vorhandenen Bewertungen für Qualität und Quantität zählt. Die Regel kombiniert bevorzugt positive und negative Mittelwerte.</p>
+          <p id="balanced-performance-feedback" class="status form-feedback" role="status"></p>
         </div>
       </section>
 
@@ -385,12 +407,16 @@
           <div class="class-summary">
             <div class="class-summary-name">
               <p class="hint">Aktuelle Klasse</p>
-              <p id="current-class-name"></p>
+              <button id="rename-class" type="button" aria-expanded="false" aria-controls="class-form">
+                <span id="current-class-name"></span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m15 5 4 4M4 20l5-1 11-11a2.8 2.8 0 0 0-4-4L5 15z"/>
+                </svg>
+                <span class="visually-hidden">bearbeiten</span>
+              </button>
             </div>
-            <div class="actions">
-              <button id="rename-class" type="button" class="outline" aria-expanded="false" aria-controls="class-form">Klassennamen ändern</button>
-              <button id="new-class" type="button" class="secondary">Neue Klasse</button>
-            </div>
+            <button id="new-class" type="button" class="secondary">Neue Klasse</button>
           </div>
           <form id="class-form" class="dialog-workflow" hidden>
             <label>Klassenname<input id="class-name" type="text" maxlength="120" required></label>
@@ -415,11 +441,25 @@
               <p id="load-class-feedback" class="status form-feedback" role="status"></p>
             </form>
           </div>
-          <p id="load-class-hint" class="hint">Beim Laden wird die Sitzzuordnung zurückgesetzt.</p>
+          <p id="load-class-hint" class="hint">Eine gespeicherte Sitzverteilung wird zusammen mit ihrem Raum geladen.</p>
         </div>
       </section>
     </div>
     <p class="success-toast" role="status"></p>
+  </dialog>
+
+  <dialog id="student-details-dialog" class="screen-only" aria-labelledby="student-details-title">
+    <div class="dialog-header">
+      <h2 id="student-details-title">Schüler bearbeiten</h2>
+      <form method="dialog"><button type="submit" class="dialog-close" aria-label="Schließen">&times;</button></form>
+    </div>
+    <form id="student-details-form" class="dialog-workflow">
+      <label>Geschlecht<select id="student-gender"></select></label>
+      <label>Kurse<textarea id="student-courses" rows="3" aria-describedby="student-courses-hint"></textarea></label>
+      <p id="student-courses-hint" class="hint">Ein Kurs pro Zeile.</p>
+      <p class="status form-feedback" role="status"></p>
+      <button type="submit" class="dialog-workflow-submit">Änderungen speichern</button>
+    </form>
   </dialog>
 
   <dialog id="alert-dialog" class="screen-only" role="alertdialog" aria-labelledby="alert-title" aria-describedby="alert-message">

@@ -24,7 +24,7 @@
         display: none !important;
     }
 
-    .print-only {
+    .print-only:not([hidden]) {
         display: block !important;
     }
 
@@ -60,5 +60,20 @@
         width: 100%;
         height: 170mm;
         break-inside: avoid;
+    }
+
+    .print-page:has(.print-grade-legend:not([hidden])) > svg {
+        height: 160mm;
+    }
+
+    .print-grade-legend {
+        margin-top: 2mm;
+        color: var(--muted-text-color);
+        font-size: 8pt;
+        text-align: center;
+    }
+
+    .print-page + .print-page .print-grade-legend {
+        transform: rotate(180deg);
     }
 }

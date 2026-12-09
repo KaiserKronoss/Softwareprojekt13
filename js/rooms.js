@@ -2,7 +2,11 @@ import { overlaps, POSITION_EPSILON, ROOM_OBJECT_FOOTPRINTS } from "./room-footp
 
 // Maße und Positionen sind in Zentimetern angegeben.
 export const DEFAULT_TABLE = { width: 125, height: 65, seatCount: 2, rotation: 0 };
+export const DEFAULT_LAYOUT_TABLE_COUNTS = { rows: 15, groups: 15, exam: 15, e: 16 };
 export const CHAIR_RADIUS = 23;
+export const CHAIR_LINE_HALF_LENGTH = 16;
+export const CHAIR_LINE_OFFSET_Y = -18;
+export const CHAIR_LINE_WIDTH = 6;
 export const MIN_WIDTH_PER_SEAT = 2 * CHAIR_RADIUS;
 export const DIRECTIONS = { 0: "Zur Tafel", 90: "Nach rechts", 180: "Von der Tafel weg", 270: "Nach links" };
 export const ROOM_OBJECT_TYPES = {
@@ -25,8 +29,6 @@ const TABLE_GAP = 14;
 const TABLE_SNAP_DISTANCE = 12;
 const BOARD_SPACE = 68;
 const CHAIR_DEPTH = 2 * CHAIR_RADIUS + 3;
-const CHAIR_GRAPHIC_WIDTH = 38;
-const CHAIR_GRAPHIC_DEPTH = 15;
 
 function rotateAroundCenter({ width, height, rotation = 0 }) {
   const centerX = width / 2;
@@ -158,12 +160,14 @@ export function getTabletopBounds(table, { x, y } = table) {
   return { left: x + left, right: x + right, top: y + top, bottom: y + bottom };
 }
 
-export function getChairBounds(table, seat) {
+export function getChairBounds(seat) {
+  const radius = CHAIR_LINE_WIDTH / 2;
+  const centerY = seat.y + CHAIR_LINE_OFFSET_Y;
   return {
-    left: seat.x - CHAIR_GRAPHIC_WIDTH / 2,
-    right: seat.x + CHAIR_GRAPHIC_WIDTH / 2,
-    top: table.height,
-    bottom: table.height + CHAIR_GRAPHIC_DEPTH
+    left: seat.x - CHAIR_LINE_HALF_LENGTH - radius,
+    right: seat.x + CHAIR_LINE_HALF_LENGTH + radius,
+    top: centerY - radius,
+    bottom: centerY + radius
   };
 }
 
@@ -221,11 +225,66 @@ export function fitRoomItem(room, item) {
   return fitRoomObject(room, item);
 }
 
+export function getRoomItemsForMovement(room, items, dx, dy) {
+  if (items.length === 1) {
+    const [item] = items;
+    const draft = { ...item, x: item.x + dx, y: item.y + dy };
+    return [draft.type === "table" ? snapTablePosition(room, draft) : fitRoomObject(room, draft)];
+  }
+
+  const movementLimits = items.map(item => {
+    const bounds = item.type === "table" ? getTableBounds(item) : roomObjectBounds({ ...item, x: 0, y: 0 });
+    const { minX, maxX, minY, maxY } = positionLimits(room, bounds);
+    return { minX: minX - item.x, maxX: maxX - item.x, minY: minY - item.y, maxY: maxY - item.y };
+  });
+  const limits = {
+    minX: Math.max(...movementLimits.map(limits => limits.minX)),
+    maxX: Math.min(...movementLimits.map(limits => limits.maxX)),
+    minY: Math.max(...movementLimits.map(limits => limits.minY)),
+    maxY: Math.min(...movementLimits.map(limits => limits.maxY))
+  };
+  const fit = (x, y) => clampPosition(x, y, limits);
+  const offset = fit(dx, dy);
+  const positionItems = ({ x, y }) => items.map(item => ({ ...item, x: item.x + x, y: item.y + y }));
+  const movingTables = items.filter(item => item.type === "table");
+  if (!movingTables.length) return positionItems(offset);
+
+  const movingTabletops = movingTables.map(table =>
+    getTabletopBounds(table, { x: table.x + offset.x, y: table.y + offset.y }));
+  const targets = stationaryTableShapes(room, movingTables);
+
+  function canPlace(candidate) {
+    const updated = roomWithItemPositions(room, positionItems(candidate));
+    const { tableIds, objectIds } = getRoomPlacementConflicts(updated);
+    return items.every(item => !(item.type === "table" ? tableIds : objectIds).has(item.id));
+  }
+
+  return positionItems(snapToTables(offset, movingTabletops, targets, fit, canPlace));
+}
+
+export function roomWithItemPositions(room, items) {
+  const tablePositions = new Map();
+  const objectPositions = new Map();
+  for (const { id, type, x, y } of items) {
+    const positions = type === "table" ? tablePositions : objectPositions;
+    positions.set(id, { x, y });
+  }
+
+  function applyPositions(items, positions) {
+    return items.map(item => positions.has(item.id) ? { ...item, ...positions.get(item.id) } : item);
+  }
+
+  const updated = { ...room };
+  if (tablePositions.size) updated.tables = applyPositions(room.tables, tablePositions);
+  if (objectPositions.size) updated.objects = applyPositions(getRoomObjects(room), objectPositions);
+  return updated;
+}
+
 function tableCollisionShape(table) {
   const tabletop = getTabletopBounds(table);
   const rotate = rotateAroundCenter(table);
   const chairs = table.seats.map(seat => {
-    const { left, right, top, bottom } = getChairBounds(table, seat);
+    const { left, right, top, bottom } = getChairBounds(seat);
     // Bei 90°-Schritten bleiben gegenüberliegende Ecken die Grenzen des Rechtecks.
     const first = rotate(left, top);
     const second = rotate(right, bottom);
@@ -310,17 +369,9 @@ function closerOffset(first, second) {
   return Math.abs(first) <= Math.abs(second) ? first : second;
 }
 
-export function snapTablePosition(room, table) {
-  const position = fitTablePosition(room, table, table.x, table.y);
-  const moving = getTabletopBounds(table, position);
-  const targets = stationaryTableShapes(room, [table]);
-  const obstacles = getRoomObjects(room).map(roomObjectCollisionShape);
-  let bestPosition;
+function snapToTables(position, movingTabletops, targets, fit, canPlace) {
+  let bestPosition = position;
   let bestDistance = Infinity;
-
-  function canPlace(candidate) {
-    return !placementError(obstacles, targets, [{ ...table, ...candidate }]);
-  }
 
   function considerSnap(axis, edgeOffset, alignmentOffset) {
     const distance = Math.abs(edgeOffset);
@@ -331,7 +382,7 @@ export function snapTablePosition(room, table) {
       x: position.x + (axis === "x" ? edgeOffset : alignment),
       y: position.y + (axis === "y" ? edgeOffset : alignment)
     };
-    let fitted = fitTablePosition(room, table, candidate.x, candidate.y);
+    let fitted = fit(candidate.x, candidate.y);
     if (Math.abs(fitted[axis] - candidate[axis]) > POSITION_EPSILON) return;
     if (!canPlace(fitted)) {
       if (!alignment) return;
@@ -343,18 +394,30 @@ export function snapTablePosition(room, table) {
     bestDistance = distance;
   }
 
-  for (const { tabletop: target } of targets) {
-    if (moving.top < target.bottom && moving.bottom > target.top) {
-      considerSnap("x", closerOffset(target.left - moving.right, target.right - moving.left),
-        closerOffset(target.top - moving.top, target.bottom - moving.bottom));
-    }
-    if (moving.left < target.right && moving.right > target.left) {
-      considerSnap("y", closerOffset(target.top - moving.bottom, target.bottom - moving.top),
-        closerOffset(target.left - moving.left, target.right - moving.right));
+  for (const moving of movingTabletops) {
+    for (const { tabletop: target } of targets) {
+      if (moving.top < target.bottom && moving.bottom > target.top) {
+        considerSnap("x", closerOffset(target.left - moving.right, target.right - moving.left),
+          closerOffset(target.top - moving.top, target.bottom - moving.bottom));
+      }
+      if (moving.left < target.right && moving.right > target.left) {
+        considerSnap("y", closerOffset(target.top - moving.bottom, target.bottom - moving.top),
+          closerOffset(target.left - moving.left, target.right - moving.right));
+      }
     }
   }
 
-  return { ...table, ...(bestPosition ?? position) };
+  return bestPosition;
+}
+
+export function snapTablePosition(room, table) {
+  const fit = (x, y) => fitTablePosition(room, table, x, y);
+  const position = fit(table.x, table.y);
+  const targets = stationaryTableShapes(room, [table]);
+  const obstacles = getRoomObjects(room).map(roomObjectCollisionShape);
+  const canPlace = candidate => !placementError(obstacles, targets, [{ ...table, ...candidate }]);
+  const snapped = snapToTables(position, [getTabletopBounds(table, position)], targets, fit, canPlace);
+  return { ...table, ...snapped };
 }
 
 export function getRoomPlacementConflicts(room) {
@@ -551,13 +614,12 @@ function layoutGrid(count, columns, columnPitch, rowPitch) {
   });
 }
 
-function rowLayout(availableWidth, availableDepth, preferredColumnGap) {
+function rowLayout(availableWidth, availableDepth, count, preferredColumnGap) {
   const { width, height } = DEFAULT_TABLE;
-  const count = 15;
   const tableDepth = height + CHAIR_DEPTH;
   const maxColumns = Math.max(1, Math.floor(availableWidth / width));
   const preferredRows = Math.max(1, Math.floor((availableDepth + TABLE_GAP) / (tableDepth + TABLE_GAP)));
-  const columns = Math.min(maxColumns, Math.max(3, Math.ceil(count / preferredRows)));
+  const columns = Math.min(count, maxColumns, Math.max(3, Math.ceil(count / preferredRows)));
   const rows = Math.ceil(count / columns);
   const columnGap = layoutGap(availableWidth, width, columns, preferredColumnGap);
   const rowGap = layoutGap(availableDepth, tableDepth, rows, TABLE_GAP);
@@ -566,14 +628,14 @@ function rowLayout(availableWidth, availableDepth, preferredColumnGap) {
     .map(({ x, y }) => layoutTable(x, y));
 }
 
-function groupLayout(availableWidth, availableDepth) {
+function groupLayout(availableWidth, availableDepth, tableCount) {
   const { width, height } = DEFAULT_TABLE;
-  const count = 5;
+  const count = Math.ceil(tableCount / 3);
   const groupWidth = 2 * (height + CHAIR_DEPTH);
   const groupDepth = width + height + CHAIR_DEPTH;
   const maxColumns = Math.max(1, Math.floor(availableWidth / groupWidth));
   const maxRows = Math.max(1, Math.floor(availableDepth / groupDepth));
-  const columns = Math.min(maxColumns, Math.max(3, Math.ceil(count / maxRows)));
+  const columns = Math.min(count, maxColumns, Math.max(3, Math.ceil(count / maxRows)));
   const rows = Math.ceil(count / columns);
   const columnGap = layoutGap(availableWidth, groupWidth, columns, 45);
   const rowGap = layoutGap(availableDepth, groupDepth, rows, 60);
@@ -583,41 +645,52 @@ function groupLayout(availableWidth, availableDepth) {
       layoutTable(x, y, 90),
       layoutTable(x + height, y, 270),
       layoutTable(x + height - width / 2, y + width)
-    ]);
+    ]).slice(0, tableCount);
 }
 
-function eLayout(availableWidth, availableDepth) {
+function eLayout(availableWidth, availableDepth, tableCount) {
   const { width, height } = DEFAULT_TABLE;
+  if (tableCount <= 3) {
+    return [layoutTable(0, 0, 90), layoutTable(height, 0), layoutTable(0, width, 90)].slice(0, tableCount);
+  }
+
   const armDepth = height + CHAIR_DEPTH;
+  const rows = Math.ceil(tableCount / 4);
   const middleAisle = layoutGap(availableWidth, width + armDepth, 2, 130);
   const oppositeArm = height + width + middleAisle;
-  const preferredArmGap = (4 * width - height) / 3 - armDepth;
-  const armPitch = armDepth + layoutGap(availableDepth, armDepth, 4, preferredArmGap);
-  return [0, 1, 2, 3].flatMap(index => [
-    layoutTable(0, index * width, 90),
-    layoutTable(height, index * armPitch),
-    layoutTable(oppositeArm, index * armPitch),
-    layoutTable(oppositeArm + width, index * width, 270)
-  ]);
+  const preferredArmGap = (rows * width - height) / Math.max(1, rows - 1) - armDepth;
+  const armPitch = armDepth + layoutGap(availableDepth, armDepth, rows, preferredArmGap);
+  return Array.from({ length: rows }, (_, index) => {
+    const remaining = tableCount - index * 4;
+    const left = [layoutTable(0, index * width, 90), layoutTable(height, index * armPitch)];
+    if (remaining <= 2) return left.slice(0, remaining);
+    const rightSpine = layoutTable(oppositeArm + width, index * width, 270);
+    if (remaining === 3) return [...left, rightSpine];
+    return [...left, layoutTable(oppositeArm, index * armPitch), rightSpine];
+  }).flat();
 }
 
 const layouts = {
-  rows: (width, depth) => rowLayout(width, depth, 0),
+  rows: (width, depth, count) => rowLayout(width, depth, count, 0),
   groups: groupLayout,
-  exam: (width, depth) => rowLayout(width, depth, 160),
+  exam: (width, depth, count) => rowLayout(width, depth, count, 160),
   e: eLayout
 };
 
-export function createLayout(room, layout) {
+export function createLayout(room, layout, tableCount = DEFAULT_LAYOUT_TABLE_COUNTS[layout]) {
   const newRoom = { ...room, tables: [], objects: getRoomObjects(room).map(object => fitRoomObject(room, object)) };
   if (layout === "empty") return newRoom;
   if (!Object.hasOwn(layouts, layout)) throw new Error("Bitte eine gültige Vorlage auswählen.");
+  if (!Number.isSafeInteger(tableCount) || tableCount < 1) throw new Error("Bitte eine ganze Tischanzahl ab 1 eingeben.");
 
   const availableWidth = room.widthCm - 2 * WALL_GAP;
   const availableDepth = room.heightCm - BOARD_SPACE - WALL_GAP;
-  const tables = layouts[layout](availableWidth, availableDepth);
   const { width, height, seatCount } = DEFAULT_TABLE;
-  const seats = makeSeats(newRoom, width, height, seatCount);
+  if (tableCount * width * height > availableWidth * availableDepth) {
+    throw new Error(`Für ${tableCount} Tische ist der Raum zu klein.`);
+  }
+  const tables = layouts[layout](availableWidth, availableDepth, tableCount);
+  const seats = getTableSeatPositions(width, height, seatCount);
   const bounds = tables.map(table => {
     const box = getTableBounds({ ...table, seats });
     return {
@@ -637,8 +710,14 @@ export function createLayout(room, layout) {
 
   const offsetX = WALL_GAP + (room.widthCm - minWidth) / 2 - left;
   const offsetY = BOARD_SPACE + (room.heightCm - minDepth) / 2 - top;
-  for (const table of tables) {
-    addTable(newRoom, { ...table, x: table.x + offsetX, y: table.y + offsetY });
-  }
+  const placedTables = tables.map(({ x, y, rotation }, index) => {
+    const table = {
+      id: `table-${index + 1}`, width, height, rotation,
+      seats: seats.map((seat, seatIndex) => ({ ...seat, id: `seat-${index * seatCount + seatIndex + 1}` }))
+    };
+    return { ...table, ...fitTablePosition(newRoom, table, x + offsetX, y + offsetY) };
+  });
+  requireTablePlacement(newRoom, placedTables);
+  newRoom.tables = placedTables;
   return newRoom;
 }

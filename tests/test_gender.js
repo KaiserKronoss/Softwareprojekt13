@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { classData, readClass } from "../js/storage.js";
-import { importStudents } from "../js/students.js";
+import { importStudents, setStudentDetails } from "../js/students.js";
 import { generateSeating, getCourseConflicts, getSeatingConflicts } from "../js/seating.js";
 
 const students = [
@@ -34,6 +34,21 @@ test("imports M and F with or without a course and preserves saved values and th
   assert.equal(old.preferMixedNeighbors, false);
   const saved = classData({ ...old, students: updated, preferMixedNeighbors: true });
   assert.deepEqual(readClass(JSON.parse(JSON.stringify(saved))), saved);
+});
+
+test("edits and clears manual course memberships and gender while preserving other student data", () => {
+  const roster = [{ id: "adam", name: "Adam Baum", gender: "M", qualityGrade: "+" }];
+  const state = { students: roster };
+  setStudentDetails(state, "adam", { gender: "D", courses: [" Mathe ", "mathe", "", " Geschichte "] });
+  assert.deepEqual(state.students, [{ ...roster[0], gender: "D", courses: ["Mathe", "Geschichte"] }]);
+  assert.equal(roster[0].gender, "M");
+  assert.throws(() => setStudentDetails(state, "adam", { gender: "", courses: ["a".repeat(121)] }), /Kursname/);
+  const saved = classData(readClass({ className: "Klasse", ...state, preferBalancedPerformance: true }));
+  assert.equal(saved.preferBalancedPerformance, true);
+  assert.deepEqual(readClass(JSON.parse(JSON.stringify(saved))), saved);
+
+  setStudentDetails(state, "adam", { gender: "", courses: [] });
+  assert.deepEqual(state.students, [{ id: "adam", name: "Adam Baum", qualityGrade: "+" }]);
 });
 
 test("mixes both tables when enabled and keeps a fixed seat", t => {

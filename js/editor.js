@@ -1,11 +1,12 @@
 // Team B: Das SVG zeichnet die Raumdaten. Beim Ziehen wird erst beim Loslassen gespeichert.
 import {
-  CHAIR_RADIUS, DIRECTIONS, fitRoomItem, getChairBounds, getRoomItemPlacementError, getRoomObjects,
-  getTableBounds, getTableSeatPositions, getTabletopBounds, ROOM_OBJECT_TYPES,
-  snapTablePosition
+  CHAIR_LINE_HALF_LENGTH, CHAIR_LINE_OFFSET_Y, CHAIR_LINE_WIDTH, CHAIR_RADIUS,
+  DIRECTIONS, fitRoomItem, getChairBounds, getRoomItemPlacementError,
+  getRoomItemsForMovement, getRoomObjects, getRoomPlacementConflicts, getTableBounds, getTableSeatPositions,
+  getTabletopBounds, ROOM_OBJECT_TYPES, roomWithItemPositions
 } from "./rooms.js";
 import { AULA_SYMBOLS } from "./aula-symbols.js";
-import { STUDENT_GRADE_FIELDS } from "./students.js";
+import { formatStudentGrades } from "./student-grades.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const NAME_FONT_SIZE = 12;
@@ -86,18 +87,20 @@ function roomObjectGraphic(object, labelRotation = 0) {
 
   const symbol = AULA_SYMBOLS[type];
   if (symbol) {
-    group.append(svgElement("rect", { width, height, class: "aula-object-hit-area" }),
-      aulaSymbolGraphic(symbol, width, height));
+    group.append(aulaSymbolGraphic(symbol, width, height));
     return group;
   }
 
-  const surface = { board: "board", door: "door-surface" }[type] ?? "furniture-surface";
-  group.append(svgElement("rect", { width, height, rx: type === "board" ? 4 : 0, class: `room-object-surface ${surface}` }));
   if (type === "door") {
     group.append(svgElement("path", {
-      d: `M 0 0 V ${height} A ${width} ${height} 0 0 0 ${width} 0`, class: "door-outline"
+      d: `M 0 0 V ${height} A ${width} ${height} 0 0 0 ${width} 0`, class: "room-object-surface door-surface"
     }));
-  } else if (type === "cabinet") {
+    return group;
+  }
+
+  const surface = type === "board" ? "board" : "furniture-surface";
+  group.append(svgElement("rect", { width, height, rx: type === "board" ? 4 : 0, class: `room-object-surface ${surface}` }));
+  if (type === "cabinet") {
     const front = height * 0.8;
     group.append(svgElement("path", {
       d: `M 0 ${front} H ${width} M ${width / 2} ${front} V ${height}`, class: "room-object-detail"
@@ -117,22 +120,25 @@ function tableOutline(table, attributes) {
   return svgElement("rect", { width: table.width, height: table.height, rx: 5, ...attributes });
 }
 
-function chairGraphic(table, seat) {
-  const { left, right, top, bottom } = getChairBounds(table, seat);
-  return svgElement("rect", { x: left, y: top, width: right - left, height: bottom - top, class: "chair" });
+function chairGraphic(seat) {
+  const y = seat.y + CHAIR_LINE_OFFSET_Y;
+  return svgElement("line", {
+    x1: seat.x - CHAIR_LINE_HALF_LENGTH, x2: seat.x + CHAIR_LINE_HALF_LENGTH, y1: y, y2: y,
+    "stroke-width": CHAIR_LINE_WIDTH, class: "chair"
+  });
 }
 
 export function renderTablePreview(svg, { width, height, rotation, seatCount }) {
   const seats = getTableSeatPositions(width, height, seatCount);
   const table = { x: 0, y: 0, width, height, rotation, seats };
-  framePreview(svg, getTableBounds(table, seat => getChairBounds(table, seat)), 8);
+  framePreview(svg, getTableBounds(table, getChairBounds), 8);
   svg.setAttribute("aria-label", `Draufsicht des Tisches, Ausrichtung: ${DIRECTIONS[rotation]}`);
   svg.replaceChildren(tablePreviewGraphic(table));
 }
 
 function tablePreviewGraphic(table) {
   const group = svgElement("g", { transform: itemTransform(table) });
-  group.append(tableOutline(table, { class: "table-top" }), ...table.seats.map(seat => chairGraphic(table, seat)));
+  group.append(tableOutline(table, { class: "table-top" }), ...table.seats.map(chairGraphic));
   return group;
 }
 
@@ -247,12 +253,12 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
   labelRotation = 0, includeGrades = false, placementConflicts
 } = {}) {
   const selectedTables = new Set(selection.tableIds);
+  const selectedObjects = new Set(selection.objectIds);
   const selectedGroups = new Map();
   let selectedSeatTable;
   svg.replaceChildren();
   svg.setAttribute("viewBox", `0 0 ${room.widthCm} ${room.heightCm}`);
   const studentsById = new Map(students.map(student => [student.id, student]));
-  const gradeFields = includeGrades ? Object.entries(STUDENT_GRADE_FIELDS) : [];
   const seatNames = getSeatNames(students);
   const measure = document.createElement("canvas").getContext("2d");
   measure.font = `bold ${NAME_FONT_SIZE}px ${getComputedStyle(svg).fontFamily}`;
@@ -279,9 +285,8 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
       const student = studentsById.get(studentId);
       const seatName = seatNames.get(studentId);
       if (seatName) {
-        const gradeLines = gradeFields.filter(([field]) => student[field] !== undefined)
-          .map(([field, label]) => `${label} ${student[field]}`);
-        addSeatLabels(group, table, seatIndex, seatName, gradeLines, measure, labelRotation);
+        const grades = includeGrades ? formatStudentGrades(student) : "";
+        addSeatLabels(group, table, seatIndex, seatName, grades ? [grades] : [], measure, labelRotation);
       }
       const fixed = selection.fixedSeats?.includes(seat.id);
       const selected = selection.seatId === seat.id;
@@ -297,7 +302,7 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
       chair.append(title, svgElement("rect", {
         x: seat.x - CHAIR_RADIUS, y: hitTop,
         width: 2 * CHAIR_RADIUS, height: seat.y + CHAIR_RADIUS - hitTop, fill: "transparent"
-      }), chairGraphic(table, seat));
+      }), chairGraphic(seat));
       if (selected) selectedChair = chair;
       else group.append(chair);
     });
@@ -309,31 +314,35 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
     if (tableSelected) selectedGroups.set(table.id, group);
     else svg.append(group);
   });
-  let selectedObject;
-  for (const object of getRoomObjects(room)) {
-    const group = roomObjectGraphic(object, labelRotation);
-    group.classList.toggle("placement-conflict", placementConflicts?.objectIds.has(object.id) ?? false);
-    if (object.id === selection.objectId) {
-      group.classList.add("selected");
-      selectedObject = group;
-    } else {
-      svg.append(group);
-    }
-  }
+
   for (const id of selectedTables) {
     const group = selectedGroups.get(id);
     if (group && group !== selectedSeatTable) svg.append(group);
   }
   if (selectedSeatTable) svg.append(selectedSeatTable);
-  if (selectedObject) svg.append(selectedObject);
+
+  // Raumobjekte bleiben vor den unsichtbaren Klickflächen der Sitzplätze.
+  const selectedObjectGroups = [];
+  for (const object of getRoomObjects(room)) {
+    const group = roomObjectGraphic(object, labelRotation);
+    group.classList.toggle("placement-conflict", placementConflicts?.objectIds.has(object.id) ?? false);
+    if (selectedObjects.has(object.id)) {
+      group.classList.add("selected");
+      selectedObjectGroups.push(group);
+    } else {
+      svg.append(group);
+    }
+  }
+  svg.append(...selectedObjectGroups);
 }
 
 export function connectRoomEditor(svg, {
-  getRoom, selectTable, selectTableArea, selectSeat, rotateSelection,
-  getObjectToPlace, placeObject, selectRoomObject, moveObject, showPlacementError
+  getRoom, selectItem, selectArea, selectSeat, rotateSelection,
+  getObjectToPlace, placeObject, moveItems, showPlacementError
 }) {
   // Beim Ziehen bleibt der Abstand zwischen Zeiger und Objektposition erhalten.
-  let objectMoving;
+  const selectedItemSelector = ".table.selected, .room-object.selected";
+  let itemsMoving;
   let objectPreview;
   let areaSelecting;
   let lastWheelTime = -Infinity;
@@ -375,41 +384,60 @@ export function connectRoomEditor(svg, {
     else showPlacementError();
   }
 
-  function previewObjectMovement(event, drag) {
+  function previewItemMovement(event, drag) {
     const { x, y } = roomPoint(event);
     const room = getRoom();
-    const draft = { ...drag.object, x: x - drag.xDiff, y: y - drag.yDiff };
-    const object = draft.type === "table" ? snapTablePosition(room, draft) : fitRoomItem(room, draft);
-    if (!drag.positioned) svg.append(drag.group);
-    drag.positioned = object;
-    drag.error = getRoomItemPlacementError(room, object);
-    setRoomObjectPosition(drag.group, object);
-    drag.group.classList.toggle("placement-conflict", Boolean(drag.error));
+    if (!drag.positioned) svg.append(...drag.entries.map(entry => entry.group));
+    drag.positioned = getRoomItemsForMovement(room, drag.items, x - drag.origin.x, y - drag.origin.y);
+
+    if (drag.positioned.length === 1) {
+      const [item] = drag.positioned;
+      drag.error = getRoomItemPlacementError(room, item);
+      drag.group.classList.toggle("placement-conflict", Boolean(drag.error));
+    } else {
+      const conflicts = getRoomPlacementConflicts(roomWithItemPositions(room, drag.positioned));
+      drag.error = conflicts.message;
+      for (const { group, item } of drag.entries) {
+        const ids = item.type === "table" ? conflicts.tableIds : conflicts.objectIds;
+        group.classList.toggle("placement-conflict", ids.has(item.id));
+      }
+    }
+
+    for (const [index, { group }] of drag.entries.entries()) {
+      setRoomObjectPosition(group, drag.positioned[index]);
+    }
     showPlacementError(drag.error);
     svg.classList.add("dragging");
   }
 
   svg.addEventListener("pointerdown", event => {
-    if (objectMoving || areaSelecting || getObjectToPlace() || !event.isPrimary || event.button !== 0) return;
-    if (event.target.closest("[data-seat-id]")) return;
+    if (itemsMoving || areaSelecting || getObjectToPlace() || !event.isPrimary || event.button !== 0) return;
     const start = { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY };
     const group = event.target.closest("[data-table-id], [data-object-id]");
-    svg.setPointerCapture(event.pointerId);
     if (!group) {
+      svg.setPointerCapture(event.pointerId);
       event.preventDefault();
       areaSelecting = { ...start, origin: roomPoint(event) };
       return;
     }
 
+    const groups = group.classList.contains("selected") ? [...svg.querySelectorAll(selectedItemSelector)] : [group];
+    const seatId = event.target.closest("[data-seat-id]")?.dataset.seatId;
+    if (seatId && groups.length === 1) return;
+
     const room = getRoom();
-    const { tableId, objectId } = group.dataset;
-    const object = tableId
-      ? { ...room.tables.find(table => table.id === tableId), type: "table" }
-      : getRoomObjects(room).find(item => item.id === objectId);
-    const origin = roomPoint(event);
-    objectMoving = {
-      ...start, group, object, xDiff: origin.x - object.x, yDiff: origin.y - object.y,
-      nextSibling: group.nextSibling, wasInvalid: group.classList.contains("placement-conflict")
+    const tables = new Map(room.tables.map(table => [table.id, table]));
+    const objects = new Map(getRoomObjects(room).map(object => [object.id, object]));
+    const entries = groups.map(group => {
+      const { tableId, objectId } = group.dataset;
+      const item = tableId ? { ...tables.get(tableId), type: "table" } : objects.get(objectId);
+      return { group, item, nextSibling: group.nextSibling, wasInvalid: group.classList.contains("placement-conflict") };
+    });
+    svg.setPointerCapture(event.pointerId);
+    itemsMoving = {
+      ...start, group, seatId, entries, origin: roomPoint(event),
+      items: entries.map(entry => entry.item),
+      item: entries.find(entry => entry.group === group).item
     };
   });
 
@@ -419,9 +447,9 @@ export function connectRoomEditor(svg, {
       previewNewObject(event, object);
       return;
     }
-    if (objectMoving?.pointerId === event.pointerId) {
-      if (objectMoving.group.isConnected && (objectMoving.positioned || hasDragged(event, objectMoving))) {
-        previewObjectMovement(event, objectMoving);
+    if (itemsMoving?.pointerId === event.pointerId) {
+      if (itemsMoving.group.isConnected && (itemsMoving.positioned || hasDragged(event, itemsMoving))) {
+        previewItemMovement(event, itemsMoving);
       }
       return;
     }
@@ -429,7 +457,7 @@ export function connectRoomEditor(svg, {
       if (!areaSelecting.rectangle && !hasDragged(event, areaSelecting)) return;
       if (!areaSelecting.rectangle?.isConnected) {
         areaSelecting.rectangle = svgElement("rect", {
-          class: "table-selection-box screen-only", "aria-hidden": true
+          class: "room-selection-box screen-only", "aria-hidden": true
         });
         svg.append(areaSelecting.rectangle);
       }
@@ -442,15 +470,15 @@ export function connectRoomEditor(svg, {
   });
 
   svg.addEventListener("pointerup", event => {
-    if (objectMoving?.pointerId === event.pointerId) {
-      const drag = objectMoving;
-      if (drag.group.isConnected && (drag.positioned || hasDragged(event, drag))) previewObjectMovement(event, drag);
-      objectMoving = null;
+    if (itemsMoving?.pointerId === event.pointerId) {
+      const drag = itemsMoving;
+      if (drag.group.isConnected && (drag.positioned || hasDragged(event, drag))) previewItemMovement(event, drag);
+      itemsMoving = null;
       svg.classList.remove("dragging");
       if (!drag.group.isConnected) return;
-      if (drag.positioned) moveObject(drag.positioned, drag.error);
-      else if (drag.object.type === "table") selectTable(drag.object.id, event.shiftKey);
-      else selectRoomObject(drag.object.id);
+      if (drag.positioned) moveItems(drag.positioned, drag.error);
+      else if (drag.seatId) selectSeat(drag.seatId);
+      else selectItem(drag.item, event.shiftKey);
       return;
     }
     if (areaSelecting?.pointerId === event.pointerId) {
@@ -459,30 +487,32 @@ export function connectRoomEditor(svg, {
       areaSelecting = null;
       rectangle?.remove();
       if (!dragged) {
-        if (!event.shiftKey) selectTable("");
+        if (!event.shiftKey) selectArea([], [], false);
         return;
       }
 
       const area = selectionBounds(origin, roomPoint(event));
-      const ids = getRoom().tables.filter(table => {
-        const bounds = getTabletopBounds(table);
-        return bounds.left <= area.right && bounds.right >= area.left
-          && bounds.top <= area.bottom && bounds.bottom >= area.top;
-      }).map(table => table.id);
-      selectTableArea(ids, event.shiftKey);
+      const room = getRoom();
+      const idsInArea = items => items.filter(item => {
+        const { left, right, top, bottom } = getTabletopBounds(item);
+        return left <= area.right && right >= area.left && top <= area.bottom && bottom >= area.top;
+      }).map(item => item.id);
+      selectArea(idsInArea(room.tables), idsInArea(getRoomObjects(room)), event.shiftKey);
     }
   });
 
   function cancelDrag(event) {
-    if (objectMoving?.pointerId === event.pointerId) {
-      const drag = objectMoving;
-      if (drag.positioned && drag.group.parentNode === svg) {
-        setRoomObjectPosition(drag.group, drag.object);
-        drag.group.classList.toggle("placement-conflict", drag.wasInvalid);
-        const nextSibling = drag.nextSibling?.parentNode === svg ? drag.nextSibling : null;
-        svg.insertBefore(drag.group, nextSibling);
+    if (itemsMoving?.pointerId === event.pointerId) {
+      const drag = itemsMoving;
+      if (drag.positioned) {
+        for (const { group, item, nextSibling, wasInvalid } of [...drag.entries].reverse()) {
+          if (group.parentNode !== svg) continue;
+          setRoomObjectPosition(group, item);
+          group.classList.toggle("placement-conflict", wasInvalid);
+          svg.insertBefore(group, nextSibling?.parentNode === svg ? nextSibling : null);
+        }
       }
-      objectMoving = null;
+      itemsMoving = null;
       svg.classList.remove("dragging");
       showPlacementError();
       return;
@@ -497,9 +527,8 @@ export function connectRoomEditor(svg, {
 
   // Das Mausrad dreht das ausgewählte Objekt in 90°-Schritten.
   svg.addEventListener("wheel", event => {
-    if (objectMoving || areaSelecting || getObjectToPlace() || event.ctrlKey || event.deltaY === 0) return;
-    const selected = ".table.selected, .room-object.selected";
-    if (!event.target.closest(selected) || svg.querySelectorAll(selected).length !== 1) return;
+    if (itemsMoving || areaSelecting || getObjectToPlace() || event.ctrlKey || event.deltaY === 0) return;
+    if (!event.target.closest(selectedItemSelector) || svg.querySelectorAll(selectedItemSelector).length !== 1) return;
 
     event.preventDefault();
     const now = performance.now();

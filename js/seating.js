@@ -1,4 +1,6 @@
 // Sitzverteilung und Paarregeln sind unabhängig von der Oberfläche.
+import { getStudentStrength } from "./student-grades.js";
+
 const SEARCH_ATTEMPTS = 1000;
 const SEARCH_LIMIT = 30000;
 
@@ -333,18 +335,22 @@ function findSeatAssignment(students, availableSeats, fixedSeatsByStudent, wishP
 
 export function generateSeating(students, seats, options = {}) {
   const assignments = generateBaseSeating(students, seats, options);
-  return options.preferMixedNeighbors
-    ? improveMixedNeighbors(students, seats, assignments, options)
-    : assignments;
+  const preferences = [];
+  if (options.preferMixedNeighbors) {
+    preferences.push(new Map(students.filter(({ gender }) => gender === "M" || gender === "F")
+      .map(({ id, gender }) => [id, gender])));
+  }
+  if (options.preferBalancedPerformance) {
+    preferences.push(new Map(students.map(student => [student.id, getStudentStrength(student)])
+      .filter(([, strength]) => strength !== 0)));
+  }
+  const activePreferences = preferences.filter(values => new Set(values.values()).size > 1);
+  return activePreferences.length ? improveNeighbors(students, seats, assignments, activePreferences, options) : assignments;
 }
 
-function improveMixedNeighbors(students, seats, assignments, {
+function improveNeighbors(students, seats, assignments, preferences, {
   wishPairs = [], vetoPairs = [], coursePairs = [], fixedAssignments = {}
 }) {
-  const genders = new Map(students.filter(({ gender }) => gender === "M" || gender === "F")
-    .map(({ id, gender }) => [id, gender]));
-  if (new Set(genders.values()).size < 2) return assignments;
-
   const seatsByStudent = assignedSeatsByStudent(assignments, seats);
   const occupants = new Map([...seatsByStudent].map(([id, seat]) => [seat, id]));
   const movable = students.map(({ id }) => id).filter(id => !Object.hasOwn(fixedAssignments, seatsByStudent.get(id).id));
@@ -367,12 +373,18 @@ function improveMixedNeighbors(students, seats, assignments, {
   addChecks(coursePairs, (a, b) => !areNeighborSeats(a, b));
   addChecks(wishPairs.filter(([a, b]) => areNeighborSeats(seatsByStudent.get(a), seatsByStudent.get(b))), areNeighborSeats);
 
-  function mixedNeighbors() {
-    return neighborPairs.reduce((count, [a, b]) => {
-      const first = genders.get(occupants.get(a));
-      const second = genders.get(occupants.get(b));
-      return count + Number(first !== undefined && second !== undefined && first !== second);
-    }, 0);
+  function neighborScore() {
+    let score = 0;
+    for (const [a, b] of neighborPairs) {
+      const firstId = occupants.get(a);
+      const secondId = occupants.get(b);
+      for (const values of preferences) {
+        const first = values.get(firstId);
+        const second = values.get(secondId);
+        if (first !== undefined && second !== undefined && first !== second) score++;
+      }
+    }
+    return score;
   }
 
   function exchange(id, from, to, other) {
@@ -390,7 +402,7 @@ function improveMixedNeighbors(students, seats, assignments, {
   }
 
   // Gleiche Reihenbelegung beibehalten, ebenso Fixierungen und bereits erfüllte Wünsche.
-  let score = mixedNeighbors();
+  let score = neighborScore();
   for (;;) {
     let best;
     let bestScore = score;
@@ -403,10 +415,10 @@ function improveMixedNeighbors(students, seats, assignments, {
       ];
       for (const to of targets) {
         const other = occupants.get(to);
-        if (other !== undefined && genders.get(id) === genders.get(other)) continue;
+        if (other !== undefined && preferences.every(values => values.get(id) === values.get(other))) continue;
         exchange(id, from, to, other);
         if (canStay(id) && (other === undefined || canStay(other))) {
-          const candidate = mixedNeighbors();
+          const candidate = neighborScore();
           if (candidate > bestScore) {
             bestScore = candidate;
             best = { id, from, to, other };
