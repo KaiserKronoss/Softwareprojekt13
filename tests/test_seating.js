@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_TABLE, getSeats, getSeatsWithNeighbors, snapTableMovement } from "../js/rooms.js";
+import { DEFAULT_TABLE, getSeats, getSeatsWithNeighbors, snapTablePosition } from "../js/rooms.js";
 import { generateSeating, getCourseConflicts, getSeatingConflicts } from "../js/seating.js";
 
 const students = [
@@ -163,9 +163,7 @@ test("vetoes cover the same table and directly snapped tables", () => {
   const first = doubleTable("a", 100, 100);
   const second = doubleTable("b", 230, 100);
   const room = { widthCm: 800, heightCm: 600, tables: [first, second], objects: [] };
-  const movement = snapTableMovement(room, [second], 0, 0);
-  second.x += movement.x;
-  second.y += movement.y;
+  room.tables[1] = snapTablePosition(room, second);
   room.tables.push(
     doubleTable("c", 350, 100),
     doubleTable("d", 100, 166),

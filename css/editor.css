@@ -20,16 +20,13 @@
     touch-action: pinch-zoom;
 }
 
-.move-feedback {
+.room-placement-feedback {
     position: absolute;
-    inset: var(--space-3) auto auto var(--space-3);
-    max-width: calc(100% - 2 * var(--space-3));
-    margin: 0;
-    padding: var(--space-2) var(--space-3);
-    background: var(--panel-background);
-    border: 1px solid var(--panel-border);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-overlay);
+    inset-block-start: calc(var(--room-top, 0px) + var(--space-2));
+    inset-inline: var(--space-2);
+    color: var(--destructive-text);
+    font-weight: 500;
+    text-align: center;
     pointer-events: none;
 }
 
@@ -47,25 +44,74 @@
     }
 }
 
+.table-top,
+.room-object-surface,
+.door-outline,
+.aula-symbol-outline {
+    stroke-width: var(--object-outline-width);
+    vector-effect: non-scaling-stroke;
+}
+
+.table-top,
+.furniture-surface,
+.aula-symbol-outline {
+    fill: var(--table-fill);
+    stroke: var(--table-stroke);
+}
+
 .board {
     fill: var(--brand-green);
+    stroke: var(--brand-green);
 }
 
-.aula-object-surface {
-    fill: var(--table-fill);
-    stroke: var(--control-border);
-    stroke-width: 1.5;
+.door-surface {
+    fill: transparent;
 }
 
-.aula-object-image {
+.door-outline {
+    fill: none;
+    stroke: var(--table-stroke);
     pointer-events: none;
 }
 
-.room-object-surface {
+.room-object-detail,
+.aula-symbol-detail {
+    fill: none;
+    stroke: var(--muted-text-color);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
+}
+
+.aula-object-hit-area {
+    fill: transparent;
+}
+
+.object-symbol-preview,
+.aula-symbol {
+    overflow: visible;
+}
+
+.aula-symbol {
+    pointer-events: none;
+}
+
+.aula-symbol-outline,
+.aula-symbol-detail {
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.aula-symbol-mark {
+    fill: var(--text-color);
+}
+
+.room-object-surface,
+.aula-object-hit-area {
     cursor: grab;
 }
 
-.dragging .room-object-surface {
+.dragging :is(.room-object-surface, .aula-object-hit-area) {
     cursor: grabbing;
 }
 
@@ -75,19 +121,21 @@
 }
 
 @media screen {
+    .table.selected .table-top,
     .room-object.selected .room-object-surface {
         stroke: var(--accent-strong);
-        stroke-width: 4;
+        stroke-width: var(--object-highlight-width);
     }
 
-    .room-object.placement-conflict .room-object-surface {
-        stroke: var(--on-brand);
-        stroke-width: 4;
-        stroke-dasharray: 8 4;
+    .room-object.selected .aula-symbol-outline {
+        stroke: var(--accent-strong);
+        stroke-width: var(--object-highlight-width);
     }
 
-    .room-object.placement-conflict .aula-object-surface {
+    .placement-conflict :is(.table-top, .room-object-surface, .aula-symbol-outline) {
         stroke: var(--text-color);
+        stroke-width: var(--object-highlight-width);
+        stroke-dasharray: 4 2;
     }
 }
 
@@ -99,16 +147,11 @@
     pointer-events: none;
 }
 
-.table-top {
-    fill: var(--table-fill);
-    stroke: var(--table-stroke);
-    stroke-width: 2;
-}
-
 .chair {
+    fill: var(--table-fill);
     stroke: var(--chair-stroke);
-    stroke-width: 6;
-    stroke-linecap: round;
+    stroke-width: var(--object-outline-width);
+    vector-effect: non-scaling-stroke;
 }
 
 /* Position und Drehung kommen aus dem SVG, Auswahlanzeigen aus diesen Klassen. */
@@ -132,11 +175,6 @@
     font-weight: normal;
 }
 
-.table.selected .table-top {
-    stroke: var(--accent-strong);
-    stroke-width: 4;
-}
-
 .table-selection-box {
     fill: var(--accent-color);
     fill-opacity: 0.14;
@@ -147,35 +185,18 @@
     pointer-events: none;
 }
 
-.invalid-table-preview {
-    fill: none;
-    stroke: var(--text-color);
-    stroke-width: 4;
-    stroke-dasharray: 8 4;
-    pointer-events: none;
-}
-
-.dragging .placed-invalid-tables {
-    display: none;
-}
-
-@media screen {
-    #room-svg:not(.dragging) .placement-conflict .table-top,
-    #room-svg.dragging .invalid-drag-position .table-top {
-        stroke: none;
-    }
-}
-
 .seat {
     cursor: pointer;
 }
 
-.seat.fixed .chair {
-    stroke: var(--accent-color);
-    stroke-width: 7;
-}
+@media screen {
+    .seat.fixed .chair {
+        stroke: var(--accent-color);
+        stroke-width: var(--object-highlight-width);
+    }
 
-.seat.selected .chair {
-    stroke: var(--text-color);
-    stroke-width: 9;
+    .seat.selected .chair {
+        stroke: var(--text-color);
+        stroke-width: var(--object-highlight-width);
+    }
 }

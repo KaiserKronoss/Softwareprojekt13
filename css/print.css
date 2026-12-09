@@ -61,14 +61,4 @@
         height: 170mm;
         break-inside: avoid;
     }
-
-    :is(#room-svg-print, #room-svg-flipped) .table-top {
-        stroke: var(--table-stroke);
-        stroke-width: 2;
-    }
-
-    :is(#room-svg-print, #room-svg-flipped) .chair {
-        stroke: var(--chair-stroke);
-        stroke-width: 6;
-    }
 }

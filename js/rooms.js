@@ -1,10 +1,14 @@
+import { overlaps, POSITION_EPSILON, ROOM_OBJECT_FOOTPRINTS } from "./room-footprints.js";
+
 // Maße und Positionen sind in Zentimetern angegeben.
 export const DEFAULT_TABLE = { width: 125, height: 65, seatCount: 2, rotation: 0 };
 export const CHAIR_RADIUS = 23;
 export const MIN_WIDTH_PER_SEAT = 2 * CHAIR_RADIUS;
 export const DIRECTIONS = { 0: "Zur Tafel", 90: "Nach rechts", 180: "Von der Tafel weg", 270: "Nach links" };
 export const ROOM_OBJECT_TYPES = {
-  board: { label: "Tafel" },
+  board: { label: "Tafel", category: "room" },
+  door: { label: "Tür", width: 90, height: 90, category: "room" },
+  cabinet: { label: "Schrank", width: 100, height: 45, category: "room" },
   fluegel: { label: "Flügel", width: 274, height: 156 },
   marimba: { label: "Marimba", width: 200, height: 90 },
   schlagzeug: { label: "Schlagzeug", width: 180, height: 150 },
@@ -16,21 +20,18 @@ export const ROOM_OBJECT_TYPES = {
   stehplatz: { label: "Stehplatz", width: 60, height: 60 }
 };
 
-export function aulaObjectImage(type) {
-  return new URL(`../assets/aulasymbole/${type}.PNG`, import.meta.url).href;
-}
-
 const WALL_GAP = 6;
 const TABLE_GAP = 14;
 const TABLE_SNAP_DISTANCE = 12;
 const BOARD_SPACE = 68;
 const CHAIR_DEPTH = 2 * CHAIR_RADIUS + 3;
-const POSITION_EPSILON = 1e-6;
+const CHAIR_GRAPHIC_WIDTH = 38;
+const CHAIR_GRAPHIC_DEPTH = 15;
 
-function tableCenterRotation(table) {
-  const centerX = table.width / 2;
-  const centerY = table.height / 2;
-  const angle = table.rotation * Math.PI / 180;
+function rotateAroundCenter({ width, height, rotation = 0 }) {
+  const centerX = width / 2;
+  const centerY = height / 2;
+  const angle = rotation * Math.PI / 180;
   const cos = Math.round(Math.cos(angle));
   const sin = Math.round(Math.sin(angle));
   return (x, y) => ({
@@ -45,7 +46,7 @@ export function getSeats(room) {
 
 function getTableSeats(table) {
   const hasGeometry = [table.x, table.y, table.width, table.height, table.rotation].every(Number.isFinite);
-  const rotate = hasGeometry ? tableCenterRotation(table) : null;
+  const rotate = hasGeometry ? rotateAroundCenter(table) : null;
   return table.seats.map(seat => {
     const roomSeat = { ...seat, tableId: table.id };
     if (rotate && Number.isFinite(seat.x) && Number.isFinite(seat.y)) {
@@ -120,13 +121,14 @@ export function checkTableSize({ width, height, seatCount, rotation }) {
   }
 }
 
-// Das Rechteck um Tisch und Stühle mitdrehen. So bleiben beim Ziehen auch die Stühle im Raum.
-export function getTableBounds(table) {
-  const rotate = tableCenterRotation(table);
-  const minX = Math.min(0, ...table.seats.map(seat => seat.x - CHAIR_RADIUS));
-  const maxX = Math.max(table.width, ...table.seats.map(seat => seat.x + CHAIR_RADIUS));
-  const minY = Math.min(0, ...table.seats.map(seat => seat.y - CHAIR_RADIUS));
-  const maxY = Math.max(table.height, ...table.seats.map(seat => seat.y + CHAIR_RADIUS));
+// Das Rechteck um Tisch und Stühle mitdrehen. Standardmäßig zählt die Stellfläche der Stühle.
+export function getTableBounds(table, getSeatBounds = seatBounds) {
+  const rotate = rotateAroundCenter(table);
+  const seats = table.seats.map(getSeatBounds);
+  const minX = Math.min(0, ...seats.map(seat => seat.left));
+  const maxX = Math.max(table.width, ...seats.map(seat => seat.right));
+  const minY = Math.min(0, ...seats.map(seat => seat.top));
+  const maxY = Math.max(table.height, ...seats.map(seat => seat.bottom));
   const corners = [rotate(minX, minY), rotate(minX, maxY), rotate(maxX, minY), rotate(maxX, maxY)];
   const xs = corners.map(point => point.x);
   const ys = corners.map(point => point.y);
@@ -156,6 +158,15 @@ export function getTabletopBounds(table, { x, y } = table) {
   return { left: x + left, right: x + right, top: y + top, bottom: y + bottom };
 }
 
+export function getChairBounds(table, seat) {
+  return {
+    left: seat.x - CHAIR_GRAPHIC_WIDTH / 2,
+    right: seat.x + CHAIR_GRAPHIC_WIDTH / 2,
+    top: table.height,
+    bottom: table.height + CHAIR_GRAPHIC_DEPTH
+  };
+}
+
 export function defaultBoard(widthCm) {
   const width = Math.min(230, widthCm * 0.4);
   return { id: "board-1", type: "board", x: (widthCm - width) / 2, y: 12, width, height: 42, rotation: 0 };
@@ -168,6 +179,19 @@ export function getRoomObjects(room) {
 function roomObjectBounds({ x, y, width, height, rotation = 0 }) {
   const offset = rotation % 180 === 0 ? 0 : (width - height) / 2;
   return { left: x + offset, right: x + width - offset, top: y - offset, bottom: y + height + offset };
+}
+
+function roomObjectCollisionShape(object) {
+  const bounds = roomObjectBounds(object);
+  const footprint = ROOM_OBJECT_FOOTPRINTS[object.type];
+  if (!footprint) return bounds;
+
+  const rotate = rotateAroundCenter(object);
+  const polygons = footprint.map(part => part.map(([x, y]) => {
+    const point = rotate(x * object.width, y * object.height);
+    return [point.x + object.x, point.y + object.y];
+  }));
+  return { ...bounds, polygons };
 }
 
 export function fitRoomObject(room, object) {
@@ -192,14 +216,38 @@ export function addRoomObject(room, object) {
   return added;
 }
 
-function stationaryTableBounds(room, tables) {
-  const movingIds = new Set(tables.map(table => table.id));
-  return room.tables.filter(table => !movingIds.has(table.id)).map(table => getTabletopBounds(table));
+export function fitRoomItem(room, item) {
+  if (item.type === "table") return { ...item, ...fitTablePosition(room, item, item.x, item.y) };
+  return fitRoomObject(room, item);
 }
 
-function overlaps(first, second) {
-  return Math.min(first.right, second.right) - Math.max(first.left, second.left) > POSITION_EPSILON
-    && Math.min(first.bottom, second.bottom) - Math.max(first.top, second.top) > POSITION_EPSILON;
+function tableCollisionShape(table) {
+  const tabletop = getTabletopBounds(table);
+  const rotate = rotateAroundCenter(table);
+  const chairs = table.seats.map(seat => {
+    const { left, right, top, bottom } = getChairBounds(table, seat);
+    // Bei 90°-Schritten bleiben gegenüberliegende Ecken die Grenzen des Rechtecks.
+    const first = rotate(left, top);
+    const second = rotate(right, bottom);
+    return {
+      left: table.x + Math.min(first.x, second.x),
+      right: table.x + Math.max(first.x, second.x),
+      top: table.y + Math.min(first.y, second.y),
+      bottom: table.y + Math.max(first.y, second.y)
+    };
+  });
+  return {
+    id: table.id, tabletop, chairs,
+    left: Math.min(tabletop.left, ...chairs.map(chair => chair.left)),
+    right: Math.max(tabletop.right, ...chairs.map(chair => chair.right)),
+    top: Math.min(tabletop.top, ...chairs.map(chair => chair.top)),
+    bottom: Math.max(tabletop.bottom, ...chairs.map(chair => chair.bottom))
+  };
+}
+
+function stationaryTableShapes(room, tables) {
+  const movingIds = new Set(tables.map(table => table.id));
+  return room.tables.filter(table => !movingIds.has(table.id)).map(tableCollisionShape);
 }
 
 function seatBounds(seat) {
@@ -209,106 +257,69 @@ function seatBounds(seat) {
   };
 }
 
+function tableCollisionError(first, second) {
+  if (!overlaps(first, second)) return "";
+  if (overlaps(first.tabletop, second.tabletop)) return "Tischplatten überlappen sich.";
+  if (first.chairs.some(chair => overlaps(chair, second.tabletop))
+    || second.chairs.some(chair => overlaps(chair, first.tabletop))) return "Ein Stuhl überlappt eine Tischplatte.";
+  if (first.chairs.some(chair => second.chairs.some(other => overlaps(chair, other)))) return "Stühle überlappen sich.";
+  return "";
+}
+
 function placementError(obstacles, occupied, tables) {
-  if (obstacles.length && getSeats({ tables }).some(seat => obstacles.some(box => overlaps(seatBounds(seat), box)))) {
+  const shapes = tables.map(tableCollisionShape);
+  if (shapes.some(table => table.chairs.some(chair => obstacles.some(obstacle => overlaps(chair, obstacle))))) {
     return "Ein Sitzplatz überlappt ein Raumobjekt.";
   }
 
-  const bounds = [...occupied];
-  for (const table of tables) {
-    const box = getTabletopBounds(table);
-    if (obstacles.some(obstacle => overlaps(box, obstacle))) return "Eine Tischplatte überlappt ein Raumobjekt.";
-    if (bounds.some(other => overlaps(box, other))) return "Tischplatten überlappen sich.";
-    bounds.push(box);
+  const checked = [...occupied];
+  for (const table of shapes) {
+    if (obstacles.some(obstacle => overlaps(table.tabletop, obstacle))) return "Eine Tischplatte überlappt ein Raumobjekt.";
+    for (const other of checked) {
+      const error = tableCollisionError(table, other);
+      if (error) return error;
+    }
+    checked.push(table);
   }
   return "";
 }
 
 export function getTablePlacementError(room, tables) {
-  return placementError(getRoomObjects(room).map(roomObjectBounds), stationaryTableBounds(room, tables), tables);
+  return placementError(getRoomObjects(room).map(roomObjectCollisionShape), stationaryTableShapes(room, tables), tables);
 }
 
 export function getRoomObjectPlacementError(room, object) {
   const { label } = ROOM_OBJECT_TYPES[object.type];
-  const box = roomObjectBounds(object);
-  if (getSeats(room).some(seat => overlaps(box, seatBounds(seat)))) return `${label} überlappt einen Sitzplatz.`;
-  if (room.tables.some(table => overlaps(box, getTabletopBounds(table)))) return `${label} überlappt eine Tischplatte.`;
-  if (getRoomObjects(room).some(other => other.id !== object.id && overlaps(box, roomObjectBounds(other)))) {
+  const shape = roomObjectCollisionShape(object);
+  const tables = room.tables.map(tableCollisionShape);
+  if (tables.some(table => table.chairs.some(chair => overlaps(shape, chair)))) return `${label} überlappt einen Sitzplatz.`;
+  if (tables.some(table => overlaps(shape, table.tabletop))) return `${label} überlappt eine Tischplatte.`;
+  if (getRoomObjects(room).some(other => other.id !== object.id && overlaps(shape, roomObjectCollisionShape(other)))) {
     return "Raumobjekte überlappen sich.";
   }
   return "";
 }
 
-export function getRoomPlacementConflicts(room) {
-  const tableIds = new Set();
-  const objectIds = new Set();
-  const objects = getRoomObjects(room).map(object => ({ id: object.id, ...roomObjectBounds(object) }));
-  const seats = getSeats(room).map(seat => ({ tableId: seat.tableId, ...seatBounds(seat) }));
-  const bounds = room.tables.map(table => ({ id: table.id, ...getTabletopBounds(table) }))
-    .sort((a, b) => a.left - b.left);
-
-  for (const [index, object] of objects.entries()) {
-    for (const seat of seats) {
-      if (!overlaps(object, seat)) continue;
-      objectIds.add(object.id);
-      tableIds.add(seat.tableId);
-    }
-    for (const table of bounds) {
-      if (!overlaps(object, table)) continue;
-      objectIds.add(object.id);
-      tableIds.add(table.id);
-    }
-    for (let next = index + 1; next < objects.length; next++) {
-      if (!overlaps(object, objects[next])) continue;
-      objectIds.add(object.id);
-      objectIds.add(objects[next].id);
-    }
-  }
-  for (const [index, box] of bounds.entries()) {
-    for (let next = index + 1; next < bounds.length && bounds[next].left < box.right; next++) {
-      const other = bounds[next];
-      if (!overlaps(box, other)) continue;
-      tableIds.add(box.id);
-      tableIds.add(other.id);
-    }
-  }
-  return { tableIds, objectIds };
-}
-
-function requireTablePlacement(room, tables) {
-  const error = getTablePlacementError(room, tables);
-  if (error) throw new Error(error);
+export function getRoomItemPlacementError(room, item) {
+  return item.type === "table"
+    ? getTablePlacementError(room, [item])
+    : getRoomObjectPlacementError(room, item);
 }
 
 function closerOffset(first, second) {
   return Math.abs(first) <= Math.abs(second) ? first : second;
 }
 
-export function snapTableMovement(room, tables, x, y) {
-  const bounds = tables.map(table => {
-    const box = getTableBounds(table);
-    return { left: table.x + box.left, right: table.x + box.right,
-      top: table.y + box.top, bottom: table.y + box.bottom };
-  });
-  const { minX, maxX, minY, maxY } = positionLimits(room, {
-    left: Math.min(...bounds.map(box => box.left)),
-    right: Math.max(...bounds.map(box => box.right)),
-    top: Math.min(...bounds.map(box => box.top)),
-    bottom: Math.max(...bounds.map(box => box.bottom))
-  });
-  const fitMovement = (x, y) => ({
-    x: Math.max(minX, Math.min(maxX, x)),
-    y: Math.max(minY, Math.min(maxY, y))
-  });
-  const position = fitMovement(x, y);
-  const obstacles = getRoomObjects(room).map(roomObjectBounds);
-  const targets = stationaryTableBounds(room, tables);
+export function snapTablePosition(room, table) {
+  const position = fitTablePosition(room, table, table.x, table.y);
+  const moving = getTabletopBounds(table, position);
+  const targets = stationaryTableShapes(room, [table]);
+  const obstacles = getRoomObjects(room).map(roomObjectCollisionShape);
   let bestPosition;
   let bestDistance = Infinity;
 
-  function movementError({ x, y }) {
-    const movedTables = tables.map(table => ({ ...table, x: table.x + x, y: table.y + y }));
-    return placementError(obstacles, targets, movedTables);
+  function canPlace(candidate) {
+    return !placementError(obstacles, targets, [{ ...table, ...candidate }]);
   }
 
   function considerSnap(axis, edgeOffset, alignmentOffset) {
@@ -320,34 +331,71 @@ export function snapTableMovement(room, tables, x, y) {
       x: position.x + (axis === "x" ? edgeOffset : alignment),
       y: position.y + (axis === "y" ? edgeOffset : alignment)
     };
-    let fitted = fitMovement(candidate.x, candidate.y);
+    let fitted = fitTablePosition(room, table, candidate.x, candidate.y);
     if (Math.abs(fitted[axis] - candidate[axis]) > POSITION_EPSILON) return;
-    if (movementError(fitted)) {
+    if (!canPlace(fitted)) {
       if (!alignment) return;
-      const otherAxis = axis === "x" ? "y" : "x";
-      fitted = { ...fitted, [otherAxis]: position[otherAxis] };
-      if (movementError(fitted)) return;
+      fitted = { ...position, [axis]: fitted[axis] };
+      if (!canPlace(fitted)) return;
     }
 
     bestPosition = fitted;
     bestDistance = distance;
   }
 
-  for (const table of tables) {
-    const moving = getTabletopBounds(table, { x: table.x + position.x, y: table.y + position.y });
-    for (const target of targets) {
-      if (moving.top < target.bottom && moving.bottom > target.top) {
-        considerSnap("x", closerOffset(target.left - moving.right, target.right - moving.left),
-          closerOffset(target.top - moving.top, target.bottom - moving.bottom));
-      }
-      if (moving.left < target.right && moving.right > target.left) {
-        considerSnap("y", closerOffset(target.top - moving.bottom, target.bottom - moving.top),
-          closerOffset(target.left - moving.left, target.right - moving.right));
-      }
+  for (const { tabletop: target } of targets) {
+    if (moving.top < target.bottom && moving.bottom > target.top) {
+      considerSnap("x", closerOffset(target.left - moving.right, target.right - moving.left),
+        closerOffset(target.top - moving.top, target.bottom - moving.bottom));
+    }
+    if (moving.left < target.right && moving.right > target.left) {
+      considerSnap("y", closerOffset(target.top - moving.bottom, target.bottom - moving.top),
+        closerOffset(target.left - moving.left, target.right - moving.right));
     }
   }
 
-  return bestPosition ? { ...bestPosition, error: "" } : { ...position, error: movementError(position) };
+  return { ...table, ...(bestPosition ?? position) };
+}
+
+export function getRoomPlacementConflicts(room) {
+  const tableIds = new Set();
+  const objectIds = new Set();
+  const objects = getRoomObjects(room).map(object => ({ id: object.id, ...roomObjectCollisionShape(object) }));
+  const tables = room.tables.map(tableCollisionShape).sort((a, b) => a.left - b.left);
+  let message = "";
+
+  for (const [index, object] of objects.entries()) {
+    for (const table of tables) {
+      const chairOverlap = table.chairs.some(chair => overlaps(object, chair));
+      if (!chairOverlap && !overlaps(object, table.tabletop)) continue;
+      objectIds.add(object.id);
+      tableIds.add(table.id);
+      message ||= chairOverlap ? "Ein Sitzplatz überlappt ein Raumobjekt." : "Eine Tischplatte überlappt ein Raumobjekt.";
+    }
+    for (let next = index + 1; next < objects.length; next++) {
+      const other = objects[next];
+      if (!overlaps(object, other)) continue;
+      objectIds.add(object.id);
+      objectIds.add(other.id);
+      message ||= "Raumobjekte überlappen sich.";
+    }
+  }
+  for (const [index, table] of tables.entries()) {
+    for (let next = index + 1; next < tables.length && tables[next].left < table.right; next++) {
+      const other = tables[next];
+      const error = tableCollisionError(table, other);
+      if (!error) continue;
+      tableIds.add(table.id);
+      tableIds.add(other.id);
+      message ||= error;
+    }
+  }
+  return { tableIds, objectIds, message };
+}
+
+function requireTablePlacement(room, tables) {
+  const error = getTablePlacementError(room, tables);
+  if (error) throw new Error(error);
 }
 
 export function resizeRoom(room, name, widthCm, heightCm) {
@@ -373,17 +421,19 @@ function nextId(prefix, ids) {
   return id;
 }
 
+export function getTableSeatPositions(width, height, seatCount) {
+  return Array.from({ length: seatCount }, (_, index) => ({
+    x: (index + 0.5) * width / seatCount,
+    y: height + CHAIR_RADIUS + 3
+  }));
+}
+
 function makeSeats(room, width, height, seatCount, previousSeats = []) {
   const seatIds = new Set(getSeats(room).map(seat => seat.id));
-  const seats = [];
-  for (let index = 0; index < seatCount; index++) {
-    seats.push({
-      id: previousSeats[index]?.id ?? nextId("seat", seatIds),
-      x: (index + 0.5) * width / seatCount,
-      y: height + CHAIR_RADIUS + 3
-    });
-  }
-  return seats;
+  return getTableSeatPositions(width, height, seatCount).map((position, index) => ({
+    id: previousSeats[index]?.id ?? nextId("seat", seatIds),
+    ...position
+  }));
 }
 
 function findFreePosition(room, table) {
@@ -395,7 +445,7 @@ function findFreePosition(room, table) {
       top: other.y + box.top, bottom: other.y + box.bottom };
   });
 
-  occupied.push(...getRoomObjects(room).map(roomObjectBounds));
+  occupied.push(...getRoomObjects(room).map(roomObjectCollisionShape));
 
   // Mögliche Positionen liegen an einer Wand oder rechts bzw. unterhalb eines Hindernisses.
   const xs = [
@@ -409,16 +459,15 @@ function findFreePosition(room, table) {
   for (const y of new Set(ys)) {
     for (const x of uniqueXs) {
       if (x < minX || x > maxX || y < minY || y > maxY) continue;
-      const overlaps = occupied.some(box => x + bounds.left < box.right && x + bounds.right > box.left
-        && y + bounds.top < box.bottom && y + bounds.bottom > box.top);
-      if (!overlaps) return { x, y };
+      const position = { left: x + bounds.left, right: x + bounds.right, top: y + bounds.top, bottom: y + bounds.bottom };
+      if (!occupied.some(shape => overlaps(position, shape))) return { x, y };
     }
   }
   throw new Error("Für diesen Tisch ist kein freier Platz vorhanden. Maße ändern oder einen Tisch verschieben.");
 }
 
 // Wie bei Benedikt wird zuerst das Tischobjekt erstellt und dann in die Tischliste eingefügt.
-export function newTable(state, tableData = DEFAULT_TABLE) {
+export function newTable(state, tableData = DEFAULT_TABLE, { allowOverlap = false } = {}) {
   const room = state.room;
   const { x, y, width, height, seatCount, rotation } = { ...DEFAULT_TABLE, ...tableData };
   checkTableSize({ width, height, seatCount, rotation });
@@ -435,27 +484,13 @@ export function newTable(state, tableData = DEFAULT_TABLE) {
     ? findFreePosition(room, newTable)
     : fitTablePosition(room, newTable, x, y);
   Object.assign(newTable, position);
-  requireTablePlacement(room, [newTable]);
+  if (!allowOverlap) requireTablePlacement(room, [newTable]);
   state.room.tables.push(newTable);
   return newTable;
 }
 
-export function addTable(room, tableData) {
-  return newTable({ room }, tableData);
-}
-
-export function addTables(room, tableData, count) {
-  if (!Number.isSafeInteger(count) || count < 1) throw new Error("Bitte eine gültige Anzahl Tische eingeben.");
-  checkTableSize(tableData);
-  const tableArea = tableData.width * (tableData.height + CHAIR_DEPTH);
-  const roomArea = (room.widthCm - 2 * WALL_GAP) * (room.heightCm - 2 * WALL_GAP);
-  if (count * tableArea > roomArea) throw new Error("Für die gewünschte Anzahl Tische ist der Raum zu klein.");
-
-  const draft = { ...room, tables: [...room.tables] };
-  for (let index = 0; index < count; index++) {
-    addTable(draft, tableData);
-  }
-  return draft;
+export function addTable(room, tableData, options) {
+  return newTable({ room }, tableData, options);
 }
 
 // Adams Funktion zum Rotieren der Tische inkl. der Stühle (0-360°)
@@ -473,8 +508,9 @@ export function rotateTableAndFit(room, table, degrees) {
   if (!Object.hasOwn(DIRECTIONS, rotatedTable.rotation)) {
     throw new Error("Bitte eine Tischrichtung in 90°-Schritten wählen.");
   }
-  const position = fitTablePosition(room, rotatedTable, table.x, table.y);
-  return { ...rotatedTable, ...position };
+  Object.assign(rotatedTable, fitTablePosition(room, rotatedTable, table.x, table.y));
+  requireTablePlacement(room, [rotatedTable]);
+  return rotatedTable;
 }
 
 export function updateTable(room, table, tableData) {
@@ -490,9 +526,7 @@ export function updateTable(room, table, tableData) {
     seats: makeSeats(room, width, height, seatCount, table.seats)
   };
   // Das Menü gibt die Zielrichtung an, rotateTable erwartet die Änderung in Grad.
-  const fitted = rotateTableAndFit(room, updated, rotation - table.rotation);
-  requireTablePlacement(room, [fitted]);
-  return fitted;
+  return rotateTableAndFit(room, updated, rotation - table.rotation);
 }
 
 // In den Vorlagen ist x/y die linke obere Ecke der sichtbaren Tischplatte.

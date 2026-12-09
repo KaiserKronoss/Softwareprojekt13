@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  addRoomObject, fitRoomObject, getRoomObjectPlacementError, getTablePlacementError, ROOM_OBJECT_TYPES
+  addRoomObject, fitRoomObject, getRoomObjectPlacementError, getRoomPlacementConflicts,
+  getTablePlacementError, getTableSeatPositions, ROOM_OBJECT_TYPES
 } from "../js/rooms.js";
 import { readRoom } from "../js/storage.js";
 
@@ -29,7 +30,7 @@ test("fits and checks a board against its rotated outline", () => {
 
 test("adds and reloads Aula objects with their own dimensions and orientation", () => {
   const aula = { ...room, widthCm: 1200, heightCm: 900, objects: [] };
-  const types = Object.entries(ROOM_OBJECT_TYPES).filter(([type]) => type !== "board");
+  const types = Object.entries(ROOM_OBJECT_TYPES).filter(([, object]) => object.category !== "room");
   for (const [index, [type, { width, height }]] of types.entries()) {
     addRoomObject(aula, { type, width, height, x: 40 + (index % 3) * 360, y: 120 + Math.floor(index / 3) * 260 });
   }
@@ -47,4 +48,57 @@ test("reports overlaps with Aula objects and uses their room footprint", () => {
   const table = { id: "table-1", x: 200, y: 100, width: 80, height: 50, seats: [], rotation: 0 };
   assert.match(getRoomObjectPlacementError({ ...room, tables: [table] }, speaker), /^Lautsprecher überlappt/);
   assert.match(getTablePlacementError({ ...room, objects: [speaker] }, [table]), /Raumobjekt/);
+});
+
+test("allows opposing grand pianos to sit inside each other's bounding rectangles", () => {
+  const first = { id: "fluegel-1", type: "fluegel", x: 100, y: 100, width: 280, height: 250, rotation: 0 };
+  const second = { ...first, id: "fluegel-2", x: 191, y: 192, rotation: 180 };
+  const layout = { ...room, widthCm: 900, objects: [first, second] };
+  assert.equal(getRoomObjectPlacementError(layout, second), "");
+  assert.equal(getRoomPlacementConflicts(layout).message, "");
+
+  const closer = { ...second, x: 180, y: 172 };
+  assert.match(getRoomObjectPlacementError(layout, closer), /überlappen/);
+  assert.deepEqual(getRoomPlacementConflicts({ ...layout, objects: [first, closer] }).objectIds,
+    new Set([first.id, second.id]));
+});
+
+test("uses curved footprints and the stand base for collisions with tables", () => {
+  const cases = [
+    { type: "door", width: 80, height: 120, rotation: 90, free: [84, 189], occupied: [160, 150] },
+    { type: "sitzplatz", width: 50, height: 50, rotation: 0, free: [101, 101], occupied: [120, 120] },
+    { type: "stehplatz", width: 60, height: 60, rotation: 0, free: [101, 101], occupied: [125, 125] },
+    { type: "pult", width: 80, height: 70, rotation: 0, free: [172, 102], occupied: [160, 125] },
+    { type: "notenstaender", width: 75, height: 75, rotation: 0, free: [130, 110], occupied: [134, 157] },
+    { type: "schlagzeug", width: 180, height: 150, rotation: 0, free: [140, 110], occupied: [170, 185] }
+  ];
+  for (const { type, width, height, rotation, free, occupied } of cases) {
+    const object = { id: type, type, width, height, rotation, x: 100, y: 100 };
+    for (const [[x, y], blocked] of [[free, false], [occupied, true]]) {
+      const table = { id: "table-1", x, y, width: 4, height: 4, rotation: 0, seats: [] };
+      const layout = { ...room, tables: [table], objects: [object] };
+      assert.equal(Boolean(getRoomObjectPlacementError(layout, object)), blocked, type);
+      assert.equal(Boolean(getTablePlacementError(layout, [table])), blocked, type);
+      assert.equal(Boolean(getRoomPlacementConflicts(layout).message), blocked, type);
+    }
+  }
+});
+
+test("reports visible chair overlaps between tables and permits touching edges", () => {
+  const first = {
+    id: "table-1", x: 100, y: 100, width: 125, height: 65, rotation: 0,
+    seats: getTableSeatPositions(125, 65, 2)
+  };
+  const second = { ...first, id: "table-2", x: 130, y: 177 };
+  const layout = { ...room, tables: [first, second], objects: [] };
+  assert.match(getTablePlacementError(layout, [second]), /Stuhl überlappt eine Tischplatte/);
+  assert.deepEqual(getRoomPlacementConflicts(layout).tableIds, new Set([first.id, second.id]));
+  assert.equal(getTablePlacementError(layout, [{ ...second, y: 180 }]), "");
+
+  const facing = { ...second, x: first.x, y: 191, rotation: 180 };
+  assert.match(getTablePlacementError(layout, [facing]), /Stühle überlappen sich/);
+
+  const rotated = { ...first, rotation: 90 };
+  const atLeft = { id: "table-2", x: 110, y: 150, width: 10, height: 10, rotation: 0, seats: [] };
+  assert.match(getTablePlacementError({ ...layout, tables: [rotated] }, [atLeft]), /Stuhl überlappt eine Tischplatte/);
 });
