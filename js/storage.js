@@ -39,7 +39,7 @@ export function readRoom(data) {
     return fitRoomObject(room, { id: getId(id, objectIds, "eine Objekt-ID"), type, x, y, width, height, rotation });
   });
   const tableIds = new Set();
-  const seatIds = new Set();
+  const seatIds = new Set(room.objects.filter(object => object.type === "sitzplatz").map(object => object.id));
 
   for (const entry of getEntries(data.tables, "die Tische")) {
     if (!entry || typeof entry.rotation !== "number") invalid("einen Tisch");

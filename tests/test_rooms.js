@@ -1,13 +1,54 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  addRoomObject, createLayout, fitRoomObject, getRoomItemsForMovement, getRoomObjectPlacementError, getRoomPlacementConflicts,
-  getSeats, getTablePlacementError, getTableSeatPositions, ROOM_OBJECT_TYPES, roomWithItemPositions
+  addRoomObject, createLayout, fitRoomObject, getRoomAlignmentGuides, getRoomItemsForMovement, getRoomObjectPlacementError, getRoomPlacementConflicts,
+  getSeats, getTablePlacementError, getTableSeatPositions, ROOM_OBJECT_TYPES, roomWithItemPositions, updateRoomItemDimensions
 } from "../js/rooms.js";
 import { readRoom } from "../js/storage.js";
 
 const board = { id: "board-1", type: "board", x: 100, y: 12, width: 230, height: 42 };
 const room = { name: "Raum", widthCm: 450, heightCm: 600, tables: [], objects: [board] };
+
+test("places drag guides on exact half meters measured from the lower-left corner", () => {
+  const cabinet = { id: "cabinet-1", type: "cabinet", x: 65, y: 380, width: 70, height: 45 };
+  const input = { ...room, widthCm: 480, heightCm: 640 };
+
+  assert.deepEqual(getRoomAlignmentGuides(input, [cabinet]), [
+    { axis: "x", value: 100, centimeters: 100, aligned: true },
+    { axis: "y", value: 390, centimeters: 250, aligned: false }
+  ]);
+  assert.deepEqual(getRoomAlignmentGuides(input, [{ ...cabinet, x: 435, y: 30, width: 40 }]), [
+    { axis: "x", value: 450, centimeters: 450, aligned: false },
+    { axis: "y", value: 40, centimeters: 600, aligned: false }
+  ]);
+});
+
+test("resizes selected objects and tables together while keeping positions, seat IDs and other dimensions", () => {
+  const table = {
+    id: "table-1", x: 30, y: 200, width: 125, height: 65, rotation: 0,
+    seats: getTableSeatPositions(125, 65, 2).map((seat, index) => ({ ...seat, id: `seat-${index + 1}` }))
+  };
+  const input = { ...room, tables: [table] };
+  const updated = updateRoomItemDimensions(input, { tableIds: [table.id], objectIds: [board.id] }, { width: 110 });
+  assert.deepEqual(updated.tables[0].seats, getTableSeatPositions(110, 65, 2)
+    .map((seat, index) => ({ ...seat, id: table.seats[index].id })));
+  assert.deepEqual(updated.objects[0], { ...board, width: 110, rotation: 0 });
+  assert.equal(updated.tables[0].x, table.x);
+  assert.equal(updated.tables[0].height, table.height);
+  assert.equal(input.tables[0].width, 125);
+});
+
+test("rejects the entire resize if the changed objects overlap each other", () => {
+  const objects = [20, 120].map((x, index) => ({
+    id: `cabinet-${index}`, type: "cabinet", x, y: 100, width: 70, height: 50, rotation: 0
+  }));
+  const input = { ...room, objects };
+  const original = structuredClone(input);
+  assert.throws(() => updateRoomItemDimensions(input, {
+    tableIds: [], objectIds: objects.map(object => object.id)
+  }, { width: 110 }), /Raumobjekte überlappen/);
+  assert.deepEqual(input, original);
+});
 
 test("loads older boards as horizontal and preserves stored directions", () => {
   assert.deepEqual(readRoom(room).objects, [{ ...board, rotation: 0 }]);

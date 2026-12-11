@@ -1,4 +1,8 @@
 @media screen {
+    .room-object.fixed .aula-symbol-outline {
+        stroke-dasharray: 4 2;
+    }
+
     .workspace {
         margin: 0 var(--layout-gutter) var(--layout-gutter);
     }
@@ -154,6 +158,47 @@
     dominant-baseline: middle;
     font-weight: bold;
     pointer-events: none;
+}
+
+.room-rulers {
+    pointer-events: none;
+}
+
+.room-rulers line {
+    stroke: var(--muted-text-color);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+}
+
+.room-rulers text {
+    fill: var(--text-color);
+    font-size: 15px;
+    dominant-baseline: middle;
+}
+
+.room-alignment-guides {
+    pointer-events: none;
+}
+
+.room-alignment-guides line {
+    stroke: var(--accent-strong);
+    stroke-width: 1;
+    stroke-dasharray: 4 4;
+    vector-effect: non-scaling-stroke;
+}
+
+.room-alignment-guides .aligned {
+    stroke-width: 2;
+    stroke-dasharray: none;
+}
+
+.room-alignment-guides text {
+    fill: var(--accent-strong);
+    stroke: var(--room-background);
+    stroke-width: 4;
+    paint-order: stroke;
+    font-size: 15px;
+    font-weight: bold;
 }
 
 .table-grade {

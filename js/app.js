@@ -6,10 +6,10 @@ import {
 } from "./students.js";
 import { parseXlsx } from "./excel-import.js";
 import {
-  addRoomObject, addTable, checkTableSize, createLayout, defaultBoard, DEFAULT_LAYOUT_TABLE_COUNTS, DEFAULT_TABLE,
+  addRoomObject, addTable, AULA_LAYOUTS, AULA_STAGE, checkTableSize, createLayout, defaultBoard, DEFAULT_LAYOUT_TABLE_COUNTS, DEFAULT_TABLE,
   fitRoomItem, getRoomItemPlacementError, getRoomObjects, getRoomPlacementConflicts, getSeats, getSeatsWithNeighbors,
-  getTableSeatPositions, MIN_WIDTH_PER_SEAT, resizeRoom, ROOM_OBJECT_TYPES,
-  roomWithItemPositions, rotateTableAndFit, updateTable
+  getTableSeatPositions, isAulaStage, MIN_WIDTH_PER_SEAT, resizeRoom, ROOM_OBJECT_TYPES,
+  roomWithItemPositions, rotateTableAndFit, updateRoomItemDimensions, updateTable
 } from "./rooms.js";
 import {
   connectRoomEditor, createRoomObjectPreview, createRoomTemplatePreview, renderRoom, renderRoomObjectPreview, renderTablePreview
@@ -54,6 +54,9 @@ updateTheme();
 const library = { rooms: [], classes: [] };
 const selection = { seatId: "", tableIds: [], studentId: "", objectIds: [] };
 const pairLabels = { wishPairs: "Wunschpaar", vetoPairs: "Vetopaar" };
+const AULA_STAGE_SIZE = `${AULA_STAGE.widthCm}x${AULA_STAGE.heightCm}`;
+const STANDARD_CLASSROOM = { name: "Standard-Klassenraum", widthCm: 700, heightCm: 900 };
+const STANDARD_CLASSROOM_SIZE = `${STANDARD_CLASSROOM.widthCm}x${STANDARD_CLASSROOM.heightCm}`;
 const objectCatalog = { table: { label: "Tisch", category: "room", ...DEFAULT_TABLE }, ...ROOM_OBJECT_TYPES };
 const studentList = element("student-list");
 const studentOptions = element("student-options");
@@ -65,12 +68,13 @@ const roomSvg = element("room-svg");
 const roomPlacementFeedback = element("room-placement-feedback");
 const tableForm = element("table-form");
 const roomObjectForm = element("room-object-form");
+const groupForm = element("group-form");
 const newObjectForm = element("new-object-form");
 const addObjectButton = element("add-object");
 const roomLayoutForm = element("layout-form");
 const layoutTableCount = element("layout-table-count");
 const loadRoomForm = element("load-room-form");
-const loadClassForm = element("load-class-form");
+const classSwitcher = element("class-switcher");
 const alertDialog = element("alert-dialog");
 let alertQueue = Promise.resolve();
 let activeSuccessToast;
@@ -103,6 +107,7 @@ function undo() {
   setSeatSelection(getSeats(state.room).some(seat => seat.id === selection.seatId) ? selection.seatId : "");
   syncTableForm();
   syncRoomObjectForm();
+  syncGroupForm();
   render();
   persistWorkspace();
 }
@@ -229,6 +234,7 @@ function updateSeatPlacement() {
 
 function renderSeatPanel(names) {
   const table = state.room.tables.find(item => item.id === selectedTableId());
+  const standaloneSeat = selection.objectIds.includes(selection.seatId);
   tableSeatOptions.hidden = !table;
   const seats = table?.seats ?? [];
   for (const [index, button] of Array.from(tableSeatOptions.children).entries()) {
@@ -241,10 +247,10 @@ function renderSeatPanel(names) {
   }
 
   const seatIndex = seats.findIndex(seat => seat.id === selection.seatId);
-  element("seat-panel").hidden = seatIndex === -1;
-  if (seatIndex === -1) return;
+  element("seat-panel").hidden = seatIndex === -1 && !standaloneSeat;
+  if (element("seat-panel").hidden) return;
 
-  element("seat-title").textContent = `Platz ${seatIndex + 1} bearbeiten`;
+  element("seat-title").textContent = standaloneSeat ? "Sitzplatz bearbeiten" : `Platz ${seatIndex + 1} bearbeiten`;
   const occupant = names.get(state.assignments[selection.seatId]);
   element("seat-occupant").textContent = occupant ?? "Platz frei";
   element("clear-seat").hidden = !occupant;
@@ -319,13 +325,15 @@ function render() {
   updateLayoutAction();
   const placementConflicts = getRoomPlacementConflicts(state.room);
   renderRoom(roomSvg, state.room, state.students, state.assignments,
-    { ...selection, fixedSeats: state.fixedSeats }, { placementConflicts });
+    { ...selection, fixedSeats: state.fixedSeats }, { placementConflicts, showRulers: true });
   currentPlacementError = placementConflicts.message;
   showPlacementError();
 
   const count = selectedItemCount();
   const singleRoomObject = count === 1 && selection.objectIds.length === 1;
-  element("table-panel").hidden = Boolean(singleRoomObject || placement);
+  element("table-panel").hidden = Boolean(placement || count > 1 || (singleRoomObject && !selection.seatId));
+  element("group-panel").hidden = Boolean(placement || count < 2);
+  element("group-title").textContent = `${count} Objekte bearbeiten`;
   element("room-object-panel").hidden = !singleRoomObject || Boolean(placement);
   element("object-placement").hidden = !placement;
   const tableTitle = element("table-title");
@@ -352,8 +360,7 @@ function render() {
 
   setOptions("saved-room", library.rooms.map(room => [room.name, room.name]),
     library.rooms.length ? "Raum auswählen" : "Keine gespeicherten Räume");
-  setOptions("saved-class", library.classes.map(item => [item.className, item.className]),
-    library.classes.length ? "Klasse auswählen" : "Keine gespeicherten Klassen");
+  renderClassSwitcher();
   updateLoadButtons();
 }
 
@@ -367,13 +374,30 @@ function updateLoadButtons() {
 }
 
 function updateClassStorageForm() {
-  const savedClass = element("saved-class");
-  savedClass.disabled = loadingClass;
-  element("load-class").disabled = loadingClass || !savedClass.value;
+  for (const button of element("saved-class").querySelectorAll("button")) button.disabled = loadingClass;
   element("import-class-button").disabled = loadingClass;
   element("new-class").disabled = loadingClass;
   element("save-class").disabled = loadingClass;
   element("export-class").disabled = loadingClass;
+}
+
+function renderClassSwitcher() {
+  const list = element("saved-class");
+  const choices = library.classes.filter(item => item.className !== state.className);
+  list.replaceChildren(...choices.map(({ className }) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "outline";
+    button.textContent = className;
+    button.dataset.className = className;
+    return button;
+  }));
+  if (!choices.length) {
+    const empty = document.createElement("p");
+    empty.className = "hint";
+    empty.textContent = "Keine weitere Klasse gespeichert.";
+    list.append(empty);
+  }
 }
 
 function persistWorkspace() {
@@ -539,6 +563,9 @@ function tableFieldValues() {
 }
 
 function confirmDiscardEditorDraft() {
+  if (groupFieldsChanged()) {
+    return requestConfirmation("Ungespeicherte Änderungen an der Auswahl verwerfen?", "Verwerfen");
+  }
   const object = selectedRoomObject();
   if (object) {
     const { width, height, rotation } = readObjectDimensions(roomObjectForm);
@@ -620,23 +647,58 @@ studentDetailsDialog.addEventListener("close", () => {
 
 const renameClassButton = element("rename-class");
 const classNameForm = element("class-form");
+const newClassForm = element("new-class-form");
+const newClassButton = element("new-class");
+
+function classNameExists(name) {
+  return library.classes.some(item => item.className.toLowerCase() === name.toLowerCase());
+}
+
+function rememberClass() {
+  if (state.className === "Neue Klasse" && !state.students.length) return;
+  const saved = structuredClone(classData(state));
+  const index = library.classes.findIndex(item => item.className === saved.className);
+  if (index === -1) library.classes.push(saved);
+  else library.classes[index] = saved;
+}
+
+function setClassNameEditing(editing) {
+  classNameForm.hidden = !editing;
+  element("class-name-actions").hidden = editing;
+  classSwitcher.open = false;
+  renameClassButton.setAttribute("aria-expanded", editing);
+  newClassButton.hidden = editing;
+  element("class-name").value = state.className;
+}
+
 renameClassButton.addEventListener("click", () => {
-  classNameForm.hidden = !classNameForm.hidden;
-  renameClassButton.setAttribute("aria-expanded", !classNameForm.hidden);
-  if (!classNameForm.hidden) {
-    const name = element("class-name");
-    name.value = state.className;
-    showStatus("", false, classNameForm.querySelector(".form-feedback"));
-    name.focus();
-    name.select();
-  }
+  newClassForm.hidden = true;
+  newClassButton.setAttribute("aria-expanded", "false");
+  setClassNameEditing(true);
+  element("class-name").focus();
+  element("class-name").select();
 });
 
+element("cancel-class-rename").addEventListener("click", () => {
+  setClassNameEditing(false);
+  renameClassButton.focus();
+});
+classNameForm.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  event.preventDefault();
+  element("cancel-class-rename").click();
+});
+element("students-dialog").addEventListener("close", () => setClassNameEditing(false));
+
 onSubmit("class-form", () => {
-  state.className = readName("class-name");
-  element("class-name").value = state.className;
-  classNameForm.hidden = true;
-  renameClassButton.setAttribute("aria-expanded", "false");
+  const name = readName("class-name");
+  const index = library.classes.findIndex(item => item.className === state.className);
+  if (library.classes.some((item, savedIndex) => savedIndex !== index && item.className.toLowerCase() === name.toLowerCase())) {
+    throw new Error("Es gibt bereits eine Klasse mit diesem Namen.");
+  }
+  state.className = name;
+  if (index !== -1) library.classes[index] = structuredClone(classData(state));
+  setClassNameEditing(false);
   renameClassButton.focus();
   return "Klassenname geändert.";
 });
@@ -725,16 +787,15 @@ async function importExcelStudents(file) {
   }, excelFeedback);
 }
 
-excelInput.addEventListener("change", () => showStatus("", false, excelFeedback));
-element("excel-student-form").addEventListener("submit", async event => {
-  event.preventDefault();
-  const button = element("excel-student-submit");
-  if (button.disabled) return;
-  button.disabled = true;
+const excelButton = element("excel-student-submit");
+excelButton.addEventListener("click", () => excelInput.click());
+excelInput.addEventListener("change", async () => {
+  if (excelButton.disabled || !excelInput.files.length) return;
+  excelButton.disabled = true;
   try {
     await applySelectedFile(excelInput, importExcelStudents, excelFeedback);
   } finally {
-    button.disabled = false;
+    excelButton.disabled = false;
   }
 });
 
@@ -770,11 +831,48 @@ function setItemSelection(tableIds, objectIds = [], seatId = "") {
   setSeatSelection(seatId);
   syncTableForm();
   syncRoomObjectForm();
+  syncGroupForm();
 }
 
 function toggleId(ids, id) {
   return ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id];
 }
+
+function groupFieldsChanged() {
+  return selectedItemCount() > 1 && Array.from(groupForm.elements).some(field => (
+    field.name && (field.name === "rotation" ? field.value !== "" : field.value !== field.defaultValue || field.validity.badInput)
+  ));
+}
+
+function syncGroupForm() {
+  const items = [
+    ...state.room.tables.filter(table => selection.tableIds.includes(table.id)),
+    ...getRoomObjects(state.room).filter(object => selection.objectIds.includes(object.id))
+  ];
+  for (const name of ["width", "height"]) {
+    const field = groupForm.elements[name];
+    const common = items[0] && items.every(item => item[name] === items[0][name]);
+    field.defaultValue = common ? String(items[0][name]) : "";
+    field.value = field.defaultValue;
+    field.placeholder = common ? "" : "Unterschiedlich";
+  }
+  groupForm.elements.rotation.value = "";
+  element("update-group").disabled = true;
+}
+
+groupForm.addEventListener("input", () => {
+  element("update-group").disabled = !groupFieldsChanged();
+});
+onSubmit("group-form", () => {
+  const dimensions = {};
+  for (const name of ["width", "height", "rotation"]) {
+    const value = groupForm.elements[name].value;
+    if (value !== "") dimensions[name] = Number(value);
+  }
+  state.room = updateRoomItemDimensions(state.room, selection, dimensions);
+  syncGroupForm();
+  return `${selectedItemCount()} Objekte geändert.`;
+});
 
 function cancelObjectPlacement() {
   if (!placement) return;
@@ -952,9 +1050,10 @@ connectRoomEditor(roomSvg, {
     let objectIds = extend ? selection.objectIds : [];
     if (type === "table") tableIds = toggleId(tableIds, id);
     else objectIds = toggleId(objectIds, id);
-    if (await selectItems(tableIds, objectIds)) {
+    const seatId = type === "sitzplatz" && !extend ? id : "";
+    if (await selectItems(tableIds, objectIds, seatId)) {
       render();
-      if (type === "table" && !extend) sidebarContent.scrollTop = 0;
+      if ((type === "table" || seatId) && !extend) sidebarContent.scrollTop = 0;
     }
   },
   async selectArea(tableIds, objectIds, extend) {
@@ -973,6 +1072,7 @@ function applyRoomDetails(room) {
   syncRoomForm();
   syncTableForm();
   syncRoomObjectForm();
+  syncGroupForm();
 }
 
 onSubmit("room-form", room => {
@@ -1004,6 +1104,7 @@ function replaceRoom(room, { keepRoomFields = false } = {}) {
   placement = undefined;
   if (!keepRoomFields) syncRoomForm();
   syncTableForm();
+  syncGroupForm();
 }
 
 function addRoomTemplateOption(options, field, value, title, room, detail) {
@@ -1042,6 +1143,8 @@ function connectRoomTemplateOptions() {
 
   const meters = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
   for (const [title, widthCm, heightCm] of [
+    [STANDARD_CLASSROOM.name, STANDARD_CLASSROOM.widthCm, STANDARD_CLASSROOM.heightCm],
+    [AULA_STAGE.name, AULA_STAGE.widthCm, AULA_STAGE.heightCm],
     ["B-Trakt", 675, 840],
     ["H-Trakt", 700, 800],
     ["H 0.05 / H 006", 800, 650],
@@ -1050,7 +1153,8 @@ function connectRoomTemplateOptions() {
     ["D-Trakt", 950, 800],
     ["E-Trakt", 600, 900]
   ]) {
-    const detail = `${meters.format(widthCm / 100)}m × ${meters.format(heightCm / 100)}m`;
+    const detail = title === AULA_STAGE.name ? "10,70 m × 6,40 m"
+      : `${meters.format(widthCm / 100)} m × ${meters.format(heightCm / 100)} m`;
     addRoomTemplateOption(sizes, "roomSize", `${widthCm}x${heightCm}`, title,
       { widthCm, heightCm, tables: [], objects: [] }, detail);
   }
@@ -1067,6 +1171,10 @@ function connectRoomTemplateOptions() {
     const count = DEFAULT_LAYOUT_TABLE_COUNTS[value];
     addRoomTemplateOption(layouts, "layout", value, title, room, count ? `${count} Tische im Standard` : undefined);
   }
+  for (const [value, title] of Object.entries(AULA_LAYOUTS)) {
+    const room = createLayout({ ...AULA_STAGE, tables: [], objects: [] }, value);
+    addRoomTemplateOption(layouts, "layout", value, title, room, `${getSeats(room).length} Stühle`);
+  }
 
   return { sizePreview, layoutPreview };
 }
@@ -1079,7 +1187,12 @@ function refreshCurrentTemplatePreviews() {
 
 function getRoomForLayout(size) {
   if (!size) return state.room;
+  if (size === AULA_STAGE_SIZE) return { ...state.room, ...AULA_STAGE };
   const [widthCm, heightCm] = size.split("x").map(Number);
+  if (size === STANDARD_CLASSROOM_SIZE || isAulaStage(state.room)) {
+    const name = size === STANDARD_CLASSROOM_SIZE ? STANDARD_CLASSROOM.name : "Klassenraum";
+    return { name, widthCm, heightCm, tables: [], objects: [defaultBoard(widthCm)] };
+  }
   return { ...state.room, widthCm, heightCm };
 }
 
@@ -1089,6 +1202,10 @@ function readLayoutTableCount() {
 
 function layoutCapacityLabel(room) {
   const tables = room.tables.length;
+  if (isAulaStage(room) && !tables) {
+    const stands = room.objects.filter(object => object.type === "notenstaender").length;
+    return `${stands} Notenpulte · ${getSeats(room).length} Sitzplätze`;
+  }
   return `${tables} ${tables === 1 ? "Tisch" : "Tische"} · ${getSeats(room).length} Plätze`;
 }
 
@@ -1113,23 +1230,42 @@ function updateLayoutPreview(layout, size) {
 }
 
 function updateLayoutAction() {
-  const layout = roomLayoutForm.elements.layout.value;
   const size = roomLayoutForm.elements.roomSize.value;
+  const stage = size === AULA_STAGE_SIZE || (!size && isAulaStage(state.room));
+  const chooseClassroomLayout = size === STANDARD_CLASSROOM_SIZE || (size && !stage && isAulaStage(state.room));
+  const keepLayout = size !== AULA_STAGE_SIZE && !chooseClassroomLayout;
+  const layoutOptions = [...roomLayoutForm.querySelectorAll('input[name="layout"]')];
+  for (const option of layoutOptions) {
+    const visible = option.value === "" ? keepLayout : Object.hasOwn(AULA_LAYOUTS, option.value) === stage;
+    option.disabled = !visible;
+    option.closest("label").hidden = !visible;
+  }
+  const currentLayout = layoutOptions.find(option => option.checked);
+  if (!currentLayout || currentLayout.disabled) {
+    const defaultLayout = stage ? "ensemble" : chooseClassroomLayout ? "rows" : "";
+    layoutOptions.find(option => option.value === defaultLayout).checked = true;
+  }
+  const layout = roomLayoutForm.elements.layout.value;
+  const ensemble = Object.hasOwn(AULA_LAYOUTS, layout);
   const hasSize = Boolean(size);
   const hasTables = Object.hasOwn(DEFAULT_LAYOUT_TABLE_COUNTS, layout);
-  element("layout-table-settings").hidden = !hasTables;
+  element("layout-options-title").textContent = stage ? "Ensemble-Anordnung" : "Tischanordnung";
+  element("layout-table-settings").hidden = !hasTables && !ensemble;
+  element("layout-table-count-field").hidden = !hasTables;
   layoutTableCount.disabled = !hasTables;
   if (hasTables) layoutTableCount.placeholder = String(DEFAULT_LAYOUT_TABLE_COUNTS[layout]);
   const clearRoom = layout === "empty";
   const button = element("apply-layout");
-  if (hasSize && !layout) button.textContent = "Raummaße übernehmen";
+  if (size === AULA_STAGE_SIZE) button.textContent = "Aulabühne übernehmen";
+  else if (size === STANDARD_CLASSROOM_SIZE) button.textContent = "Klassenraum übernehmen";
+  else if (hasSize && !layout) button.textContent = "Raummaße übernehmen";
   else if (!hasSize && clearRoom) button.textContent = "Raum leeren";
   else if (!hasSize && layout) button.textContent = "Anordnung übernehmen";
   else button.textContent = "Vorlagen übernehmen";
   button.disabled = !hasSize && (!layout || (clearRoom && state.room.tables.length === 0));
   if (element("room-dialog").open) {
     refreshCurrentTemplatePreviews();
-    if (hasTables) button.disabled = !updateLayoutPreview(layout, size);
+    if (hasTables || ensemble) button.disabled = !updateLayoutPreview(layout, size);
   }
 }
 
@@ -1141,6 +1277,7 @@ onSubmit("layout-form", ({ room, size, layout }) => {
     return "Raummaße übernommen.";
   }
   replaceRoom(room, { keepRoomFields: !size });
+  roomLayoutForm.reset();
   if (layout === "empty") return size ? "Raummaße übernommen." : undefined;
   const message = size ? "Raummaße und Anordnung übernommen." : "Vorlage angewendet.";
   return `${message} ${layoutCapacityLabel(room)}.`;
@@ -1160,10 +1297,13 @@ onSubmit("layout-form", ({ room, size, layout }) => {
   }
 
   const room = createLayout(roomForLayout, layout, clearRoom ? undefined : readLayoutTableCount());
-  const confirmation = clearRoom
-    ? "Alle Tische und Sitzzuordnungen aus dem Raum entfernen?"
-    : "Die Vorlage ersetzt alle aktuellen Tische und Sitzzuordnungen. Anwenden?";
-  if (state.room.tables.length && !await requestConfirmation(confirmation, clearRoom ? "Raum leeren" : "Anwenden")) return;
+  const replacesObjects = Object.hasOwn(AULA_LAYOUTS, layout) || roomForLayout.objects !== state.room.objects;
+  const confirmation = replacesObjects ? "Die Vorlage ersetzt die aktuelle Einrichtung und Sitzzuordnung. Anwenden?"
+    : clearRoom ? "Alle Tische und Sitzzuordnungen aus dem Raum entfernen?"
+      : "Die Vorlage ersetzt alle aktuellen Tische und Sitzzuordnungen. Anwenden?";
+  const hasItems = state.room.tables.length || Object.keys(state.assignments).length
+    || (replacesObjects && getRoomObjects(state.room).some(object => object.type !== "board"));
+  if (hasItems && !await requestConfirmation(confirmation, clearRoom ? "Raum leeren" : "Anwenden")) return;
   if (await confirmRoomReplacement({ keepRoomFields: !size })) return { room, size, layout };
 });
 
@@ -1284,6 +1424,7 @@ async function removeSelectedItems() {
       state.room.tables = state.room.tables.filter(table => !tableIds.has(table.id));
     }
     if (objectIds.size) {
+      removeSeats(getRoomObjects(state.room).filter(object => object.type === "sitzplatz" && objectIds.has(object.id)));
       state.room.objects = getRoomObjects(state.room).filter(object => !objectIds.has(object.id));
     }
     setItemSelection([]);
@@ -1369,6 +1510,7 @@ for (const button of document.querySelectorAll("[data-dialog]")) {
     const dialog = element(button.dataset.dialog);
     dialog.classList.remove("dialog-anchored");
     dialog.showModal();
+    if (button.dataset.dialogTab) element(button.dataset.dialogTab).click();
     if (dialog.id === "room-dialog") updateLayoutAction();
     if (dialog.matches(".object-catalog-dialog")) {
       const { height } = dialog.getBoundingClientRect();
@@ -1451,11 +1593,11 @@ function replaceClass(data) {
     resetAssignments();
   }
   for (const input of pairStudents) input.value = "";
-  element("class-name").value = state.className;
+  setClassNameEditing(false);
 }
 
 function libraryActions(type, entries, current, name, replace, label, confirmReplace) {
-  const select = element(`saved-${type}`);
+  const select = type === "room" ? element("saved-room") : undefined;
   return {
     save(feedback) {
       const data = structuredClone(current());
@@ -1466,11 +1608,11 @@ function libraryActions(type, entries, current, name, replace, label, confirmRep
         else entries[index] = data;
         return `${label} gespeichert.`;
       }, feedback);
-      select.value = key;
+      if (select) select.value = key;
       updateLoadButtons();
     },
-    async load(feedback) {
-      const data = entries.find(item => name(item) === select.value);
+    async load(feedback, key = select?.value) {
+      const data = entries.find(item => name(item) === key);
       if (!data) return;
       if (confirmReplace && !await confirmReplace(data)) {
         showStatus("Laden abgebrochen.", false, feedback);
@@ -1544,30 +1686,47 @@ function connectClassLibrary(actions) {
   const saveFeedback = element("save-class-feedback");
   const loadFeedback = element("load-class-feedback");
   const importClass = element("import-class");
-  element("new-class").addEventListener("click", async () => {
-    if (state.students.length && !await requestConfirmation(
-      "Die neue Klasse ersetzt die aktuelle Liste und ihre Sitzzuordnungen. Fortfahren?", "Neue Klasse anlegen"
-    )) return;
-    perform(() => {
-      replaceClass({
-        className: "Neue Klasse", students: [], wishPairs: [], vetoPairs: [],
-        separateCourses: false, preferMixedNeighbors: false, preferBalancedPerformance: false
-      });
-      return "Neue Klasse angelegt.";
-    }, saveFeedback);
+  newClassButton.addEventListener("click", () => {
+    classSwitcher.open = false;
+    newClassForm.hidden = !newClassForm.hidden;
+    newClassButton.setAttribute("aria-expanded", !newClassForm.hidden);
+    if (!newClassForm.hidden) element("new-class-name").focus();
+  });
+  onSubmit("new-class-form", () => {
+    const className = readName("new-class-name");
+    if (className.toLowerCase() === state.className.toLowerCase() || classNameExists(className)) {
+      throw new Error("Es gibt bereits eine Klasse mit diesem Namen.");
+    }
+    rememberClass();
+    replaceClass({
+      className, students: [], wishPairs: [], vetoPairs: [],
+      separateCourses: false, preferMixedNeighbors: false, preferBalancedPerformance: false
+    });
+    rememberClass();
+    newClassForm.reset();
+    newClassForm.hidden = true;
+    newClassButton.setAttribute("aria-expanded", "false");
+    element("student-list-tab").click();
+    studentName.focus();
+    return "Neue Klasse angelegt.";
   });
 
   element("save-class").addEventListener("click", () => actions.save(saveFeedback));
   element("export-class").addEventListener("click", () => actions.download());
 
-  element("saved-class").addEventListener("change", () => {
-    showStatus("", false, loadFeedback);
+  element("saved-class").addEventListener("click", async event => {
+    const button = event.target.closest("button[data-class-name]");
+    if (!button || loadingClass) return;
+    loadingClass = true;
     updateClassStorageForm();
-  });
-  loadClassForm.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (element("load-class").disabled) return;
-    await actions.load(loadFeedback);
+    try {
+      await actions.load(loadFeedback, button.dataset.className);
+    } finally {
+      loadingClass = false;
+      classSwitcher.open = false;
+      updateClassStorageForm();
+      classSwitcher.querySelector("summary").focus();
+    }
   });
 
   element("import-class-button").addEventListener("click", () => importClass.click());
@@ -1633,7 +1792,10 @@ for (const event of ["input", "change"]) {
 connectRoomLibrary(libraryActions("room", library.rooms, () => state.room, room => room.name, replaceRoom, "Raum",
   () => confirmRoomReplacement()));
 connectClassLibrary(libraryActions("class", library.classes, () => classData(state), data => data.className,
-  replaceClass, "Klasse", data => !data.seatingPlan || confirmRoomReplacement()));
+  data => {
+    rememberClass();
+    replaceClass(data);
+  }, "Klasse", data => !data.seatingPlan || confirmRoomReplacement()));
 element("class-name").value = state.className;
 syncRoomForm();
 syncTableForm();

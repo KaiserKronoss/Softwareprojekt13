@@ -461,8 +461,8 @@ function generateBaseSeating(students, seats, {
 
   const availableSeats = seats.filter(seat => !Object.hasOwn(fixedAssignments, seat.id));
   const unassignedStudents = students.filter(student => !fixedSeatsByStudent.has(student.id));
-  // Kleine y-Koordinaten liegen vorne. Plätze ohne Koordinaten kommen zuletzt.
-  const roomDepth = seat => Number.isFinite(seat.y) ? seat.y : Infinity;
+  // Auf der Bühne liegt die Vorderkante unten, im Klassenraum oben.
+  const roomDepth = seat => seat.frontDepth ?? (Number.isFinite(seat.y) ? seat.y : Infinity);
   const depths = [...new Set(seats.map(roomDepth))].sort((a, b) => a - b);
   const rank = new Map(depths.map((depth, index) => [depth, index]));
   const seatDepth = new Map(availableSeats.map(seat => [seat, rank.get(roomDepth(seat))]));

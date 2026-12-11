@@ -246,29 +246,8 @@ button.destructive {
 }
 
 #add-object {
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    inline-size: var(--control-height);
-    margin-inline-start: auto;
-    padding: 0;
-}
-
-#add-object::before,
-#add-object::after {
-    content: "";
-    box-sizing: border-box;
-    grid-area: 1 / 1;
-    border: 1px solid currentColor;
-    border-radius: 1px;
-}
-
-#add-object::before {
-    inline-size: 0.75rem;
-}
-
-#add-object::after {
-    block-size: 0.75rem;
+    width: 100%;
+    margin-bottom: var(--space-3);
 }
 
 #object-placement .hint {
@@ -421,6 +400,17 @@ button.destructive-outline {
     font-size: 0.8125rem;
 }
 
+.sidebar-footer .help-trigger {
+    margin-block-start: var(--space-3);
+    min-width: var(--control-height);
+}
+
+.help-list {
+    display: grid;
+    gap: var(--space-3);
+    padding-inline-start: var(--space-4);
+}
+
 .workspace,
 .editor-sidebar {
     min-height: 0;
@@ -451,6 +441,13 @@ button.destructive-outline {
 
 .student-list-forms .form-feedback {
     grid-column: 1 / -1;
+}
+
+.excel-import {
+    display: grid;
+    justify-items: start;
+    align-content: start;
+    gap: var(--space-2);
 }
 
 #clear-class {
@@ -751,7 +748,7 @@ fieldset > .actions {
     inline-size: 100%;
 }
 
-.sidebar-content:has(#table-title:not([hidden]), #room-object-panel:not([hidden]), #object-placement:not([hidden])) > .selection-hint {
+.sidebar-content:has(#table-title:not([hidden]), #room-object-panel:not([hidden]), #group-panel:not([hidden]), #object-placement:not([hidden])) > .selection-hint {
     display: none;
 }
 
@@ -890,6 +887,59 @@ dialog::backdrop {
     color: var(--muted-text-color);
 }
 
+#class-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+#class-form input {
+    min-width: 0;
+}
+
+.class-name-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    position: relative;
+}
+
+.class-switcher {
+    flex-shrink: 0;
+}
+
+.class-switcher summary {
+    display: grid;
+    place-items: center;
+    width: var(--control-height);
+    height: var(--control-height);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius);
+    list-style: none;
+    cursor: pointer;
+}
+
+.class-switcher summary::-webkit-details-marker {
+    display: none;
+}
+
+.class-switch-options {
+    position: absolute;
+    z-index: 1;
+    inset-inline-start: 0;
+    inset-block-start: 100%;
+    display: grid;
+    gap: var(--space-2);
+    min-width: 10rem;
+    max-height: 12rem;
+    overflow-y: auto;
+    padding: var(--space-2);
+    background: var(--panel-background);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius);
+}
+
 .class-storage-columns {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -909,12 +959,6 @@ dialog::backdrop {
     margin: 0 0 var(--space-1);
     font-size: 1rem;
     font-weight: 600;
-}
-
-.class-load-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content;
-    gap: var(--space-2);
 }
 
 .preview-options {

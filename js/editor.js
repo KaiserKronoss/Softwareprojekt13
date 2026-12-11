@@ -1,9 +1,9 @@
 // Team B: Das SVG zeichnet die Raumdaten. Beim Ziehen wird erst beim Loslassen gespeichert.
 import {
   CHAIR_LINE_HALF_LENGTH, CHAIR_LINE_OFFSET_Y, CHAIR_LINE_WIDTH, CHAIR_RADIUS,
-  DIRECTIONS, fitRoomItem, getChairBounds, getRoomItemPlacementError,
+  DIRECTIONS, fitRoomItem, getChairBounds, getRoomAlignmentGuides, getRoomItemPlacementError,
   getRoomItemsForMovement, getRoomObjects, getRoomPlacementConflicts, getTableBounds, getTableSeatPositions,
-  getTabletopBounds, ROOM_OBJECT_TYPES, roomWithItemPositions
+  getTabletopBounds, isAulaStage, ROOM_OBJECT_TYPES, roomWithItemPositions
 } from "./rooms.js";
 import { AULA_SYMBOLS } from "./aula-symbols.js";
 import { formatStudentGrades } from "./student-grades.js";
@@ -249,15 +249,43 @@ function addSeatLabels(group, table, seatIndex, name, gradeLines, measure, label
   }
 }
 
+function drawRulers(svg, { widthCm, heightCm }) {
+  const layer = svgElement("g", { class: "room-rulers", "aria-hidden": true });
+  const meters = new Intl.NumberFormat("de-DE");
+  function drawScale(length, horizontal) {
+    const step = length <= 1600 ? 100 : length <= 3000 ? 200 : 500;
+    const x = delta => horizontal ? delta : -9;
+    const y = delta => horizontal ? heightCm + 9 : heightCm - delta;
+    layer.append(svgElement("line", { x1: x(0), y1: y(0), x2: x(length), y2: y(length) }));
+    for (let distance = 0; distance <= length; distance += step / 2) {
+      const major = distance % step === 0;
+      const tick = major ? 8 : 4;
+      layer.append(svgElement("line", {
+        x1: x(distance), y1: y(distance),
+        x2: x(distance) - (horizontal ? 0 : tick), y2: y(distance) + (horizontal ? tick : 0)
+      }));
+      if (major) addText(layer, `${meters.format(distance / 100)} m`, {
+        x: x(distance) - (horizontal ? 0 : 12), y: y(distance) + (horizontal ? 19 : 0),
+        "text-anchor": horizontal ? "middle" : "end"
+      });
+    }
+  }
+  drawScale(widthCm, true);
+  drawScale(heightCm, false);
+  svg.append(layer);
+}
+
 export function renderRoom(svg, room, students, assignments = {}, selection = {}, {
-  labelRotation = 0, includeGrades = false, placementConflicts
+  labelRotation = 0, includeGrades = false, placementConflicts, showRulers = false
 } = {}) {
   const selectedTables = new Set(selection.tableIds);
   const selectedObjects = new Set(selection.objectIds);
   const selectedGroups = new Map();
   let selectedSeatTable;
   svg.replaceChildren();
-  svg.setAttribute("viewBox", `0 0 ${room.widthCm} ${room.heightCm}`);
+  svg.setAttribute("viewBox", showRulers
+    ? `-56 -10 ${room.widthCm + 80} ${room.heightCm + 50}`
+    : `0 0 ${room.widthCm} ${room.heightCm}`);
   const studentsById = new Map(students.map(student => [student.id, student]));
   const seatNames = getSeatNames(students);
   const measure = document.createElement("canvas").getContext("2d");
@@ -266,6 +294,11 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
   svg.append(svgElement("rect", {
     x: 3, y: 3, width: room.widthCm - 6, height: room.heightCm - 6, rx: 10, class: "room-border"
   }));
+  if (isAulaStage(room)) {
+    addText(svg, "Publikum", {
+      x: room.widthCm / 2, y: room.heightCm - 23, class: "table-label", "font-size": 14
+    });
+  }
 
   room.tables.forEach((table, tableIndex) => {
     const tableSelected = selectedTables.has(table.id);
@@ -325,6 +358,19 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
   const selectedObjectGroups = [];
   for (const object of getRoomObjects(room)) {
     const group = roomObjectGraphic(object, labelRotation);
+    if (object.type === "sitzplatz") {
+      const studentId = assignments[object.id];
+      const student = studentsById.get(studentId);
+      const fixed = selection.fixedSeats?.includes(object.id);
+      group.querySelector("title").textContent = `Sitzplatz · ${student?.name ?? "frei"}${fixed ? " (fixiert)" : ""}`;
+      group.classList.toggle("fixed", Boolean(fixed));
+      if (student) {
+        group.querySelector(".aula-symbol-mark")?.remove();
+        const grades = includeGrades ? formatStudentGrades(student) : "";
+        addSeatLabels(group, { ...object, seats: [object] }, 0, seatNames.get(studentId), grades ? [grades] : [],
+          measure, labelRotation);
+      }
+    }
     group.classList.toggle("placement-conflict", placementConflicts?.objectIds.has(object.id) ?? false);
     if (selectedObjects.has(object.id)) {
       group.classList.add("selected");
@@ -334,6 +380,7 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
     }
   }
   svg.append(...selectedObjectGroups);
+  if (showRulers) drawRulers(svg, room);
 }
 
 export function connectRoomEditor(svg, {
@@ -344,12 +391,20 @@ export function connectRoomEditor(svg, {
   const selectedItemSelector = ".table.selected, .room-object.selected";
   let itemsMoving;
   let objectPreview;
+  const alignmentGuides = svgElement("g", { class: "room-alignment-guides screen-only", "aria-hidden": true });
+  const guideMeters = new Intl.NumberFormat("de-DE");
   let areaSelecting;
   let lastWheelTime = -Infinity;
 
   function roomPoint(event) {
     const point = new DOMPoint(event.clientX, event.clientY);
     return point.matrixTransform(svg.getScreenCTM().inverse());
+  }
+
+  function isInRoom(event) {
+    const { x, y } = roomPoint(event);
+    const { widthCm, heightCm } = getRoom();
+    return x >= 0 && y >= 0 && x <= widthCm && y <= heightCm;
   }
 
   function selectionBounds(start, end) {
@@ -369,6 +424,26 @@ export function connectRoomEditor(svg, {
     return fitRoomItem(getRoom(), { ...object, x: x - object.width / 2, y: y - object.height / 2 });
   }
 
+  function showAlignmentGuides(room, items) {
+    alignmentGuides.replaceChildren();
+    for (const { axis, value, centimeters, aligned } of getRoomAlignmentGuides(room, items)) {
+      const vertical = axis === "x";
+      alignmentGuides.append(svgElement("line", {
+        x1: vertical ? value : -9,
+        x2: vertical ? value : room.widthCm,
+        y1: vertical ? 0 : value,
+        y2: vertical ? room.heightCm + 9 : value,
+        class: aligned ? "aligned" : ""
+      }));
+      addText(alignmentGuides, `${guideMeters.format(centimeters / 100)} m`, {
+        x: vertical ? Math.max(20, Math.min(value, room.widthCm - 20)) : room.widthCm - 8,
+        y: vertical ? 15 : Math.max(15, value - 8),
+        "text-anchor": vertical ? "middle" : "end"
+      });
+    }
+    if (!alignmentGuides.isConnected) svg.append(alignmentGuides);
+  }
+
   function previewNewObject(event, object) {
     const positioned = getObjectPlacement(event, object);
     if (!objectPreview?.isConnected) {
@@ -378,7 +453,9 @@ export function connectRoomEditor(svg, {
       svg.append(objectPreview);
     }
     setRoomObjectPosition(objectPreview, positioned);
-    const error = getRoomItemPlacementError(getRoom(), positioned);
+    const room = getRoom();
+    showAlignmentGuides(room, [positioned]);
+    const error = getRoomItemPlacementError(room, positioned);
     objectPreview.classList.toggle("placement-conflict", Boolean(error));
     if (error) showPlacementError(error);
     else showPlacementError();
@@ -406,12 +483,13 @@ export function connectRoomEditor(svg, {
     for (const [index, { group }] of drag.entries.entries()) {
       setRoomObjectPosition(group, drag.positioned[index]);
     }
+    showAlignmentGuides(room, drag.positioned);
     showPlacementError(drag.error);
     svg.classList.add("dragging");
   }
 
   svg.addEventListener("pointerdown", event => {
-    if (itemsMoving || areaSelecting || getObjectToPlace() || !event.isPrimary || event.button !== 0) return;
+    if (itemsMoving || areaSelecting || getObjectToPlace() || !event.isPrimary || event.button !== 0 || !isInRoom(event)) return;
     const start = { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY };
     const group = event.target.closest("[data-table-id], [data-object-id]");
     if (!group) {
@@ -444,7 +522,8 @@ export function connectRoomEditor(svg, {
   svg.addEventListener("pointermove", event => {
     const object = getObjectToPlace();
     if (object && event.isPrimary) {
-      previewNewObject(event, object);
+      if (isInRoom(event)) previewNewObject(event, object);
+      else clearObjectPreview();
       return;
     }
     if (itemsMoving?.pointerId === event.pointerId) {
@@ -474,6 +553,7 @@ export function connectRoomEditor(svg, {
       const drag = itemsMoving;
       if (drag.group.isConnected && (drag.positioned || hasDragged(event, drag))) previewItemMovement(event, drag);
       itemsMoving = null;
+      alignmentGuides.remove();
       svg.classList.remove("dragging");
       if (!drag.group.isConnected) return;
       if (drag.positioned) moveItems(drag.positioned, drag.error);
@@ -513,6 +593,7 @@ export function connectRoomEditor(svg, {
         }
       }
       itemsMoving = null;
+      alignmentGuides.remove();
       svg.classList.remove("dragging");
       showPlacementError();
       return;
@@ -538,8 +619,10 @@ export function connectRoomEditor(svg, {
   }, { passive: false });
 
   svg.addEventListener("click", event => {
+    if (!isInRoom(event)) return;
     const object = getObjectToPlace();
     if (object) {
+      alignmentGuides.remove();
       placeObject(getObjectPlacement(event, object));
       return;
     }
@@ -548,7 +631,12 @@ export function connectRoomEditor(svg, {
   });
   svg.addEventListener("pointerleave", () => {
     if (!getObjectToPlace()) return;
-    objectPreview?.remove();
-    showPlacementError();
+    clearObjectPreview();
   });
+
+  function clearObjectPreview() {
+    objectPreview?.remove();
+    alignmentGuides.remove();
+    showPlacementError();
+  }
 }

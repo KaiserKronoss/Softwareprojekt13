@@ -3,6 +3,12 @@ import { overlaps, POSITION_EPSILON, ROOM_OBJECT_FOOTPRINTS } from "./room-footp
 // Maße und Positionen sind in Zentimetern angegeben.
 export const DEFAULT_TABLE = { width: 125, height: 65, seatCount: 2, rotation: 0 };
 export const DEFAULT_LAYOUT_TABLE_COUNTS = { rows: 15, groups: 15, exam: 15, e: 16 };
+export const AULA_STAGE = { name: "Aulabühne", widthCm: 1070, heightCm: 640 };
+export const AULA_LAYOUTS = {
+  ensemble: "Ensemble mit Percussion",
+  "ensemble-shared": "Zwei Stühle pro Notenpult",
+  "ensemble-single": "Ein Stuhl pro Notenpult"
+};
 export const CHAIR_RADIUS = 23;
 export const CHAIR_LINE_HALF_LENGTH = 16;
 export const CHAIR_LINE_OFFSET_Y = -18;
@@ -43,7 +49,15 @@ function rotateAroundCenter({ width, height, rotation = 0 }) {
 }
 
 export function getSeats(room) {
-  return room.tables.flatMap(getTableSeats);
+  return [...room.tables.flatMap(getTableSeats), ...getStandaloneSeats(room)];
+}
+
+function getStandaloneSeats(room) {
+  const stage = isAulaStage(room);
+  return getRoomObjects(room).filter(({ type }) => type === "sitzplatz").map(({ id, x, y, width, height }) => ({
+    id, x: x + width / 2, y: y + height / 2,
+    ...(stage ? { frontDepth: room.heightCm - y - height / 2 } : {})
+  }));
 }
 
 function getTableSeats(table) {
@@ -78,7 +92,19 @@ export function getSeatsWithNeighbors(room) {
     }
   }
 
-  return tables.flatMap(({ seats, neighborTableIds }) => seats.map(seat => ({ ...seat, neighborTableIds })));
+  const chairs = getStandaloneSeats(room).map(seat => ({ ...seat, neighborSeatIds: new Set() }));
+  for (const [index, first] of chairs.entries()) {
+    for (let next = index + 1; next < chairs.length; next++) {
+      const second = chairs[next];
+      if (Math.hypot(first.x - second.x, first.y - second.y) > 70) continue;
+      first.neighborSeatIds.add(second.id);
+      second.neighborSeatIds.add(first.id);
+    }
+  }
+  return [
+    ...tables.flatMap(({ seats, neighborTableIds }) => seats.map(seat => ({ ...seat, neighborTableIds }))),
+    ...chairs.map(seat => ({ ...seat, neighborTableIds: seat.neighborSeatIds }))
+  ];
 }
 
 function touchAlongEdge(first, second, end, start, overlapStart, overlapEnd) {
@@ -214,7 +240,7 @@ export function fitRoomObject(room, object) {
 
 export function addRoomObject(room, object) {
   const objects = getRoomObjects(room);
-  const id = nextId(object.type, new Set(objects.map(item => item.id)));
+  const id = nextId(object.type, new Set([...objects, ...getSeats(room)].map(item => item.id)));
   const added = fitRoomObject(room, { ...object, id });
   room.objects = [...objects, added];
   return added;
@@ -277,6 +303,57 @@ export function roomWithItemPositions(room, items) {
   const updated = { ...room };
   if (tablePositions.size) updated.tables = applyPositions(room.tables, tablePositions);
   if (objectPositions.size) updated.objects = applyPositions(getRoomObjects(room), objectPositions);
+  return updated;
+}
+
+export function getRoomAlignmentGuides(room, items) {
+  const step = 50;
+  const moving = items.map(item => getTabletopBounds(item));
+
+  function guide(axis, low, high, length, toScale) {
+    const start = Math.min(...moving.map(bounds => bounds[low]));
+    const end = Math.max(...moving.map(bounds => bounds[high]));
+    const center = (start + end) / 2;
+    const centimeters = Math.min(Math.round(toScale(center) / step), Math.floor(length / step)) * step;
+    const value = toScale(centimeters);
+    const aligned = [start, center, end].some(anchor => Math.abs(anchor - value) <= POSITION_EPSILON);
+    return { axis, value, centimeters, aligned };
+  }
+
+  return [
+    guide("x", "left", "right", room.widthCm, value => value),
+    guide("y", "top", "bottom", room.heightCm, value => room.heightCm - value)
+  ];
+}
+
+export function updateRoomItemDimensions(room, { tableIds, objectIds }, dimensions) {
+  const selectedTables = new Set(tableIds);
+  const selectedObjects = new Set(objectIds);
+  const updated = {
+    ...room,
+    tables: room.tables.map(table => {
+      if (!selectedTables.has(table.id)) return table;
+      const resized = { ...table, ...dimensions };
+      const seatCount = table.seats.length;
+      checkTableSize({ ...resized, seatCount });
+      resized.seats = getTableSeatPositions(resized.width, resized.height, seatCount)
+        .map((seat, index) => ({ ...seat, id: table.seats[index].id }));
+      return { ...resized, ...fitTablePosition(room, resized, table.x, table.y) };
+    }),
+    objects: getRoomObjects(room).map(object => (
+      selectedObjects.has(object.id) ? fitRoomObject(room, { ...object, ...dimensions }) : object
+    ))
+  };
+  for (const table of updated.tables) {
+    if (!selectedTables.has(table.id)) continue;
+    const error = getTablePlacementError(updated, [table]);
+    if (error) throw new Error(error);
+  }
+  for (const object of updated.objects) {
+    if (!selectedObjects.has(object.id)) continue;
+    const error = getRoomObjectPlacementError(updated, object);
+    if (error) throw new Error(error);
+  }
   return updated;
 }
 
@@ -677,7 +754,60 @@ const layouts = {
   e: eLayout
 };
 
+export function isAulaStage(room) {
+  return room.widthCm === AULA_STAGE.widthCm && room.heightCm === AULA_STAGE.heightCm;
+}
+
+function createEnsembleLayout(room, layout) {
+  if (!isAulaStage(room)) throw new Error("Bitte zuerst die Aulabühne auswählen.");
+  const stage = { ...room, tables: [], objects: [] };
+  const centerX = 570;
+  const centerY = 538;
+  const percussion = layout === "ensemble";
+  function addAt(type, x, y, { size, rotation = 0 } = {}) {
+    const defaults = ROOM_OBJECT_TYPES[type];
+    const width = size ?? defaults.width;
+    const height = size ?? defaults.height;
+    addRoomObject(stage, {
+      type, width, height, x: Math.round(x - width / 2), y: Math.round(y - height / 2), rotation
+    });
+  }
+  addAt("pult", centerX, centerY);
+  const rows = [
+    { radius: 150, stands: 5, sharedStands: [2] },
+    { radius: 251, stands: 6, sharedStands: [1] },
+    { radius: 365, stands: 13, sharedStands: [3, 9] }
+  ];
+  for (const [row, { radius, stands: mixedStands, sharedStands }] of rows.entries()) {
+    const stands = layout === "ensemble-shared" ? [4, 6, 8][row] : mixedStands;
+    for (let index = 0; index < stands; index++) {
+      const angle = (-76 + 152 * index / (stands - 1)) * Math.PI / 180;
+      const radialX = Math.sin(angle);
+      const radialY = Math.cos(angle);
+      const shared = layout === "ensemble-shared" || (percussion && sharedStands.includes(index));
+      const standRadius = radius - 60;
+      const rotation = (180 + Math.round(angle / (Math.PI / 2)) * 90) % 360;
+      addAt("notenstaender", centerX + standRadius * radialX, centerY - standRadius * radialY, { size: 42, rotation });
+      for (const offset of shared ? [-27, 27] : [0]) {
+        addAt("sitzplatz", centerX + radius * radialX + offset * radialY,
+          centerY - radius * radialY + offset * radialX);
+      }
+    }
+  }
+  if (percussion) {
+    addAt("marimba", 259, 75);
+    addAt("schlagzeug", 516, 81);
+    for (let index = 0; index < 7; index++) {
+      const y = 204 + index * 55;
+      addAt("stehplatz", 85, y, { size: 44 });
+      addAt("notenstaender", 140, y, { size: 44, rotation: 90 });
+    }
+  }
+  return stage;
+}
+
 export function createLayout(room, layout, tableCount = DEFAULT_LAYOUT_TABLE_COUNTS[layout]) {
+  if (Object.hasOwn(AULA_LAYOUTS, layout)) return createEnsembleLayout(room, layout);
   const newRoom = { ...room, tables: [], objects: getRoomObjects(room).map(object => fitRoomObject(room, object)) };
   if (layout === "empty") return newRoom;
   if (!Object.hasOwn(layouts, layout)) throw new Error("Bitte eine gültige Vorlage auswählen.");

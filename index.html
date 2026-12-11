@@ -17,13 +17,14 @@
   <main class="app-layout">
     <nav class="tools-bar screen-only" aria-label="Sitzplan-Werkzeuge">
       <div class="tools-flow" role="group" aria-label="Sitzplan erstellen">
-        <button type="button" class="tools-flow-step outline" data-dialog="students-dialog" aria-haspopup="dialog" aria-controls="students-dialog">1. Schüler/Klasse verwalten</button>
+        <button type="button" class="tools-flow-step outline" data-dialog="students-dialog" data-dialog-tab="student-list-tab" aria-haspopup="dialog" aria-controls="students-dialog">1. Schüler verwalten</button>
         <span class="tools-flow-chevron" aria-hidden="true"></span>
         <button type="button" class="tools-flow-step outline" data-dialog="room-dialog" aria-haspopup="dialog" aria-controls="room-dialog">2. Raum verwalten</button>
         <span class="tools-flow-chevron" aria-hidden="true"></span>
         <button id="shuffle-btn" type="button" class="tools-flow-step outline">3. Schüler zufällig verteilen</button>
       </div>
       <div class="header-actions">
+        <button type="button" class="outline" data-dialog="students-dialog" data-dialog-tab="class-storage-tab" aria-haspopup="dialog" aria-controls="students-dialog">Klasse hinzufügen/ändern</button>
         <button id="undo-btn" type="button" class="outline">Rückgängig</button>
         <button id="export-btn" type="button" class="outline" data-dialog="export-dialog" aria-haspopup="dialog" aria-controls="export-dialog">Export</button>
         <button id="theme-toggle" type="button" class="outline" title="Farbschema wechseln">Design: Auto</button>
@@ -35,8 +36,8 @@
         <div class="sidebar-brand">
           <img id="sidebar-logo" class="sidebar-logo" src="./assets/logolightmode.png" alt="" width="36" height="36">
           <img class="sidebar-wordmark" src="./assets/sekimix-wordmark.png" alt="SekiMix" width="92" height="24">
-          <button id="add-object" type="button" class="outline" aria-label="Objekt hinzufügen" title="Objekt hinzufügen" data-dialog="new-object-dialog" aria-haspopup="dialog" aria-controls="new-object-dialog"></button>
         </div>
+        <button id="add-object" type="button" class="outline" data-dialog="new-object-dialog" aria-haspopup="dialog" aria-controls="new-object-dialog">Objekt hinzufügen</button>
         <p class="hint selection-hint">Wähle ein Objekt oder einen Sitzplatz im Raumplan aus.</p>
         <div id="object-placement" hidden>
           <p id="object-placement-hint" class="hint" role="status"></p>
@@ -148,10 +149,31 @@
           </form>
         </section>
 
+        <section id="group-panel" aria-labelledby="group-title" hidden>
+          <h2 id="group-title">Auswahl bearbeiten</h2>
+          <form id="group-form" class="dialog-workflow">
+            <div class="dimension-fields">
+              <label>Breite (cm)<input name="width" type="number" min="1" step="any"></label>
+              <label>Tiefe (cm)<input name="height" type="number" min="1" step="any"></label>
+            </div>
+            <label>Drehung
+              <select name="rotation">
+                <option value="">Unverändert</option>
+                <option value="0">0°</option>
+                <option value="90">90°</option>
+                <option value="180">180°</option>
+                <option value="270">270°</option>
+              </select>
+            </label>
+            <button type="submit" id="update-group" disabled>Für alle übernehmen</button>
+          </form>
+        </section>
       </div>
       <footer class="sidebar-footer">
         <h1 id="project-title">SekiMix</h1>
         <p id="project-info">Sitzplan wird geladen …</p>
+        <button type="button" class="outline help-trigger" aria-label="Kurzanleitung" title="Kurzanleitung"
+          data-dialog="help-dialog" aria-haspopup="dialog" aria-controls="help-dialog">?</button>
       </footer>
     </aside>
 
@@ -214,16 +236,16 @@
               <div id="room-size-options" class="preview-options"></div>
             </fieldset>
             <fieldset class="dialog-choice">
-              <legend>Tischanordnung</legend>
+              <legend id="layout-options-title">Tischanordnung</legend>
               <div id="room-layout-options" class="preview-options"></div>
               <div id="layout-table-settings" hidden>
-                <label>Anzahl der Tische
+                <label id="layout-table-count-field">Anzahl der Tische
                   <input id="layout-table-count" name="tableCount" type="number" min="1" step="1"
                     aria-describedby="layout-table-count-hint" disabled>
                   <small id="layout-table-count-hint" class="hint">Leer lassen für die Standardanzahl.</small>
                 </label>
                 <div id="layout-preview" hidden>
-                  <svg id="layout-result-preview" class="room-template-preview" role="img" aria-label="Vorschau der Tischanordnung"></svg>
+                  <svg id="layout-result-preview" class="room-template-preview" role="img" aria-label="Vorschau der Anordnung"></svg>
                   <p id="layout-preview-count" class="hint" role="status"></p>
                 </div>
                 <p id="layout-preview-error" class="error" role="status" hidden></p>
@@ -350,11 +372,11 @@
               <button type="submit">Schüler hinzufügen</button>
               <p class="status form-feedback" role="status"></p>
             </form>
-            <form id="excel-student-form">
-              <label>Excel-Datei<input id="excelFile" type="file" accept=".xlsx" required></label>
-              <button id="excel-student-submit" type="submit">Schülerliste importieren</button>
+            <div class="excel-import">
+              <input id="excelFile" type="file" accept=".xlsx" hidden>
+              <button id="excel-student-submit" type="button">Excel-Datei auswählen und importieren</button>
               <p id="excel-feedback" class="status form-feedback" role="status"></p>
-            </form>
+            </div>
           </div>
           <ul id="student-list" class="entry-list" role="list" aria-label="Schülerliste" tabindex="0"></ul>
           <button id="clear-class" type="button" class="destructive" hidden>Alle Schüler löschen</button>
@@ -397,7 +419,6 @@
           <label class="check-label"><input id="prefer-mixed-neighbors" type="checkbox"> Möglichst oft einen Jungen neben ein Mädchen setzen</label>
           <p id="mixed-neighbors-feedback" class="status form-feedback" role="status"></p>
           <label class="check-label"><input id="prefer-balanced-performance" type="checkbox"> Leistungsstarke möglichst neben leistungsschwache Schüler setzen</label>
-          <p class="hint">Der Mittelwert der vorhandenen Bewertungen für Qualität und Quantität zählt. Die Regel kombiniert bevorzugt positive und negative Mittelwerte.</p>
           <p id="balanced-performance-feedback" class="status form-feedback" role="status"></p>
         </div>
       </section>
@@ -407,21 +428,37 @@
           <div class="class-summary">
             <div class="class-summary-name">
               <p class="hint">Aktuelle Klasse</p>
-              <button id="rename-class" type="button" aria-expanded="false" aria-controls="class-form">
-                <span id="current-class-name"></span>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                  stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="m15 5 4 4M4 20l5-1 11-11a2.8 2.8 0 0 0-4-4L5 15z"/>
-                </svg>
-                <span class="visually-hidden">bearbeiten</span>
-              </button>
+              <div id="class-name-actions" class="class-name-actions">
+                <button id="rename-class" type="button" aria-expanded="false" aria-controls="class-form">
+                  <span id="current-class-name"></span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m15 5 4 4M4 20l5-1 11-11a2.8 2.8 0 0 0-4-4L5 15z"/>
+                  </svg>
+                  <span class="visually-hidden">bearbeiten</span>
+                </button>
+                <details id="class-switcher" class="class-switcher">
+                  <summary title="Klasse wechseln" aria-label="Klasse wechseln">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="m6 9 6 6 6-6"/>
+                    </svg>
+                  </summary>
+                  <div id="saved-class" class="class-switch-options"></div>
+                </details>
+              </div>
+              <form id="class-form" hidden>
+                <input id="class-name" type="text" aria-label="Klassenname" maxlength="120" required>
+                <button type="submit">Speichern</button>
+                <button id="cancel-class-rename" type="button" class="outline">Abbrechen</button>
+              </form>
             </div>
-            <button id="new-class" type="button" class="secondary">Neue Klasse</button>
+            <button id="new-class" type="button" class="secondary" aria-expanded="false" aria-controls="new-class-form">Neue Klasse</button>
           </div>
-          <form id="class-form" class="dialog-workflow" hidden>
-            <label>Klassenname<input id="class-name" type="text" maxlength="120" required></label>
+          <form id="new-class-form" class="dialog-workflow" hidden>
+            <label>Name der neuen Klasse<input id="new-class-name" type="text" maxlength="120" required></label>
             <p class="status form-feedback" role="status"></p>
-            <button type="submit" class="dialog-workflow-submit">Namen übernehmen</button>
+            <button type="submit" class="dialog-workflow-submit">Klasse anlegen</button>
           </form>
           <div class="class-storage-columns">
             <section class="class-storage-card" aria-labelledby="save-class-title">
@@ -430,22 +467,31 @@
               <button id="export-class" type="button" class="outline">Als JSON speichern</button>
               <p id="save-class-feedback" class="status form-feedback" role="status"></p>
             </section>
-            <form id="load-class-form" class="class-storage-card" aria-labelledby="load-class-title">
-              <h3 id="load-class-title">Laden</h3>
-              <div class="class-load-row">
-                <select id="saved-class" aria-label="Gespeicherte Klasse"></select>
-                <button id="load-class" type="submit" aria-describedby="load-class-hint">Aus Browser laden</button>
-              </div>
-              <button id="import-class-button" type="button" class="outline" aria-describedby="load-class-hint">JSON-Datei laden</button>
+            <section class="class-storage-card" aria-labelledby="load-class-title">
+              <h3 id="load-class-title">Aus Datei laden</h3>
+              <button id="import-class-button" type="button" class="outline">JSON-Datei laden</button>
               <input id="import-class" type="file" accept=".json,application/json" hidden>
               <p id="load-class-feedback" class="status form-feedback" role="status"></p>
-            </form>
+            </section>
           </div>
-          <p id="load-class-hint" class="hint">Eine gespeicherte Sitzverteilung wird zusammen mit ihrem Raum geladen.</p>
         </div>
       </section>
     </div>
     <p class="success-toast" role="status"></p>
+  </dialog>
+
+  <dialog id="help-dialog" class="screen-only" aria-labelledby="help-title">
+    <div class="dialog-header">
+      <h2 id="help-title">Kurzanleitung</h2>
+      <form method="dialog"><button type="submit" class="dialog-close" aria-label="Schließen">&times;</button></form>
+    </div>
+    <ul class="help-list">
+      <li><strong>Klassen wechseln:</strong> Oben auf „Klasse hinzufügen/ändern“ klicken. Der Pfeil am Klassennamen öffnet deine Klassen.</li>
+      <li><strong>Schüler eintragen:</strong> Namen einzeln hinzufügen oder eine Excel-Datei auswählen. Die Datei wird direkt importiert.</li>
+      <li><strong>Raum einrichten:</strong> Eine Raumvorlage wählen oder links Objekte hinzufügen. Mehrere Objekte mit gedrückter Umschalttaste anklicken oder mit der Maus einen Rahmen ziehen.</li>
+      <li><strong>Plätze verteilen:</strong> Unter „Schüler verwalten“ kannst du Sitzregeln festlegen. Danach auf „Schüler zufällig verteilen“ klicken. Einzelne Plätze kannst du manuell vergeben und fixieren.</li>
+      <li><strong>Sitzplan ausgeben:</strong> Über „Export“ kannst du den Plan drucken oder als PDF speichern.</li>
+    </ul>
   </dialog>
 
   <dialog id="student-details-dialog" class="screen-only" aria-labelledby="student-details-title">
