@@ -3,7 +3,7 @@ import {
   CHAIR_LINE_HALF_LENGTH, CHAIR_LINE_OFFSET_Y, CHAIR_LINE_WIDTH, CHAIR_RADIUS,
   DIRECTIONS, fitRoomItem, getChairBounds, getRoomAlignmentGuides, getRoomItemPlacementError,
   getRoomItemsForMovement, getRoomObjects, getRoomPlacementConflicts, getTableBounds, getTableSeatPositions,
-  getTabletopBounds, isAulaStage, ROOM_OBJECT_TYPES, roomWithItemPositions
+  getTabletopBounds, isAulaStage, ROOM_OBJECT_TYPES, roomWithItemPositions, snapRoomItemsToGrid
 } from "./rooms.js";
 import { AULA_SYMBOLS } from "./aula-symbols.js";
 import { formatStudentGrades } from "./student-grades.js";
@@ -421,7 +421,9 @@ export function connectRoomEditor(svg, {
 
   function getObjectPlacement(event, object) {
     const { x, y } = roomPoint(event);
-    return fitRoomItem(getRoom(), { ...object, x: x - object.width / 2, y: y - object.height / 2 });
+    const room = getRoom();
+    const positioned = fitRoomItem(room, { ...object, x: x - object.width / 2, y: y - object.height / 2 });
+    return snapRoomItemsToGrid(room, [positioned])[0];
   }
 
   function showAlignmentGuides(room, items) {

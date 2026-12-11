@@ -9,18 +9,41 @@ import { readRoom } from "../js/storage.js";
 const board = { id: "board-1", type: "board", x: 100, y: 12, width: 230, height: 42 };
 const room = { name: "Raum", widthCm: 450, heightCm: 600, tables: [], objects: [board] };
 
-test("places drag guides on exact half meters measured from the lower-left corner", () => {
+test("shows the current position from the lower-left corner and marks exact half meters", () => {
   const cabinet = { id: "cabinet-1", type: "cabinet", x: 65, y: 380, width: 70, height: 45 };
   const input = { ...room, widthCm: 480, heightCm: 640 };
 
   assert.deepEqual(getRoomAlignmentGuides(input, [cabinet]), [
     { axis: "x", value: 100, centimeters: 100, aligned: true },
-    { axis: "y", value: 390, centimeters: 250, aligned: false }
+    { axis: "y", value: 402.5, centimeters: 237.5, aligned: false }
   ]);
   assert.deepEqual(getRoomAlignmentGuides(input, [{ ...cabinet, x: 435, y: 30, width: 40 }]), [
-    { axis: "x", value: 450, centimeters: 450, aligned: false },
-    { axis: "y", value: 40, centimeters: 600, aligned: false }
+    { axis: "x", value: 455, centimeters: 455, aligned: false },
+    { axis: "y", value: 52.5, centimeters: 587.5, aligned: false }
   ]);
+});
+
+test("snaps a dragged object to half meters only below two centimeters", () => {
+  const cabinet = { id: "cabinet-1", type: "cabinet", x: 65, y: 380, width: 70, height: 45 };
+  const input = { ...room, heightCm: 640, objects: [cabinet] };
+  const [snapped] = getRoomItemsForMovement(input, [cabinet], 1.5, -11);
+  assert.equal(snapped.x, 65);
+  assert.equal(snapped.y, 367.5);
+  assert.ok(getRoomAlignmentGuides(input, [snapped]).every(guide => guide.aligned));
+  const [outside] = getRoomItemsForMovement(input, [cabinet], 2, -10.5);
+  assert.equal(outside.x, 67);
+  assert.equal(outside.y, 369.5);
+});
+
+test("snaps a selection as a group and skips snapping that would cause a collision", () => {
+  const first = { id: "cabinet-1", type: "cabinet", x: 41, y: 200, width: 50, height: 40, rotation: 0 };
+  const second = { ...first, id: "cabinet-2", x: 111 };
+  const group = [first, second];
+  const input = { ...room, objects: group };
+  assert.deepEqual(getRoomItemsForMovement(input, group, 0, 0).map(object => object.x), [40, 110]);
+  const obstacle = { ...first, id: "obstacle", x: 6, width: 34.5 };
+  assert.deepEqual(getRoomItemsForMovement({ ...input, objects: [...group, obstacle] }, group, 0, 0)
+    .map(object => object.x), [41, 111]);
 });
 
 test("resizes selected objects and tables together while keeping positions, seat IDs and other dimensions", () => {

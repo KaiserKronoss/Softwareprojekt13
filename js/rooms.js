@@ -33,6 +33,8 @@ export const ROOM_OBJECT_TYPES = {
 const WALL_GAP = 6;
 const TABLE_GAP = 14;
 const TABLE_SNAP_DISTANCE = 12;
+const ALIGNMENT_GRID_STEP = 50;
+const ALIGNMENT_SNAP_DISTANCE = 2;
 const BOARD_SPACE = 68;
 const CHAIR_DEPTH = 2 * CHAIR_RADIUS + 3;
 
@@ -255,7 +257,8 @@ export function getRoomItemsForMovement(room, items, dx, dy) {
   if (items.length === 1) {
     const [item] = items;
     const draft = { ...item, x: item.x + dx, y: item.y + dy };
-    return [draft.type === "table" ? snapTablePosition(room, draft) : fitRoomObject(room, draft)];
+    const [positioned] = snapRoomItemsToGrid(room, [fitRoomItem(room, draft)]);
+    return [positioned.type === "table" ? snapTablePosition(room, positioned) : positioned];
   }
 
   const movementLimits = items.map(item => {
@@ -272,11 +275,12 @@ export function getRoomItemsForMovement(room, items, dx, dy) {
   const fit = (x, y) => clampPosition(x, y, limits);
   const offset = fit(dx, dy);
   const positionItems = ({ x, y }) => items.map(item => ({ ...item, x: item.x + x, y: item.y + y }));
+  const positioned = snapRoomItemsToGrid(room, positionItems(offset));
   const movingTables = items.filter(item => item.type === "table");
-  if (!movingTables.length) return positionItems(offset);
+  if (!movingTables.length) return positioned;
 
-  const movingTabletops = movingTables.map(table =>
-    getTabletopBounds(table, { x: table.x + offset.x, y: table.y + offset.y }));
+  const gridOffset = { x: positioned[0].x - items[0].x, y: positioned[0].y - items[0].y };
+  const movingTabletops = positioned.filter(item => item.type === "table").map(table => getTabletopBounds(table));
   const targets = stationaryTableShapes(room, movingTables);
 
   function canPlace(candidate) {
@@ -285,7 +289,7 @@ export function getRoomItemsForMovement(room, items, dx, dy) {
     return items.every(item => !(item.type === "table" ? tableIds : objectIds).has(item.id));
   }
 
-  return positionItems(snapToTables(offset, movingTabletops, targets, fit, canPlace));
+  return positionItems(snapToTables(gridOffset, movingTabletops, targets, fit, canPlace));
 }
 
 export function roomWithItemPositions(room, items) {
@@ -307,23 +311,53 @@ export function roomWithItemPositions(room, items) {
 }
 
 export function getRoomAlignmentGuides(room, items) {
-  const step = 50;
   const moving = items.map(item => getTabletopBounds(item));
 
-  function guide(axis, low, high, length, toScale) {
+  function guide(axis, low, high, toScale) {
     const start = Math.min(...moving.map(bounds => bounds[low]));
     const end = Math.max(...moving.map(bounds => bounds[high]));
-    const center = (start + end) / 2;
-    const centimeters = Math.min(Math.round(toScale(center) / step), Math.floor(length / step)) * step;
-    const value = toScale(centimeters);
-    const aligned = [start, center, end].some(anchor => Math.abs(anchor - value) <= POSITION_EPSILON);
+    const value = (start + end) / 2;
+    const centimeters = toScale(value);
+    const aligned = Math.abs(centimeters - nearestGridMark(centimeters)) <= POSITION_EPSILON;
     return { axis, value, centimeters, aligned };
   }
 
   return [
-    guide("x", "left", "right", room.widthCm, value => value),
-    guide("y", "top", "bottom", room.heightCm, value => room.heightCm - value)
+    guide("x", "left", "right", value => value),
+    guide("y", "top", "bottom", value => room.heightCm - value)
   ];
+}
+
+function nearestGridMark(centimeters) {
+  return Math.round(centimeters / ALIGNMENT_GRID_STEP) * ALIGNMENT_GRID_STEP;
+}
+
+export function snapRoomItemsToGrid(room, items) {
+  function snapOffset(centimeters) {
+    const difference = nearestGridMark(centimeters) - centimeters;
+    return Math.abs(difference) < ALIGNMENT_SNAP_DISTANCE - POSITION_EPSILON ? difference : 0;
+  }
+  const [horizontal, vertical] = getRoomAlignmentGuides(room, items);
+  const dx = snapOffset(horizontal.centimeters);
+  const dy = -snapOffset(vertical.centimeters);
+  if (!dx && !dy) return items;
+
+  function tryOffset(x, y) {
+    if (!x && !y) return undefined;
+    const updated = items.map(item => ({ ...item, x: item.x + x, y: item.y + y }));
+    for (const item of updated) {
+      const fitted = fitRoomItem(room, item);
+      if (Math.abs(fitted.x - item.x) > POSITION_EPSILON || Math.abs(fitted.y - item.y) > POSITION_EPSILON) return undefined;
+    }
+    if (updated.length === 1) return getRoomItemPlacementError(room, updated[0]) ? undefined : updated;
+    const { tableIds, objectIds } = getRoomPlacementConflicts(roomWithItemPositions(room, updated));
+    return updated.some(item => (item.type === "table" ? tableIds : objectIds).has(item.id)) ? undefined : updated;
+  }
+
+  const snapped = tryOffset(dx, dy);
+  if (snapped) return snapped;
+  if (dx && dy) return tryOffset(dx, 0) ?? tryOffset(0, dy) ?? items;
+  return items;
 }
 
 export function updateRoomItemDimensions(room, { tableIds, objectIds }, dimensions) {
