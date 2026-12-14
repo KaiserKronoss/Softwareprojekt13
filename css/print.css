@@ -43,15 +43,27 @@
         break-before: page;
     }
 
+    .print-header {
+        width: fit-content;
+        margin-bottom: 3mm;
+        white-space: nowrap;
+        font-weight: 600;
+    }
+
+    .print-header span {
+        /* Auch lange Namen müssen neben dem Logo in eine Zeile passen. */
+        font-size: min(11pt, 250mm / var(--heading-length, 1));
+    }
+
     .print-logo {
-        display: block;
         width: 12mm;
         height: 12mm;
-        margin-bottom: 3mm;
+        margin-inline-end: 2mm;
+        vertical-align: middle;
         object-fit: contain;
     }
 
-    .print-page + .print-page .print-logo {
+    .print-page + .print-page .print-header {
         transform: rotate(180deg);
     }
 

@@ -310,6 +310,16 @@ function renderPairs(names, conflicts) {
   element("pair-list-section").hidden = list.childElementCount === 0;
 }
 
+function selectionHint(studentCount, seatCount, assigned) {
+  if (!studentCount) return "Trage zuerst deine Schüler ein: 1. Schüler/Klasse verwalten.";
+  if (!seatCount) return "Richte jetzt den Raum ein: 2. Raum verwalten.";
+  if (seatCount < studentCount) {
+    return `Es fehlen noch ${studentCount - seatCount} Plätze. Füge Tische hinzu: 2. Raum verwalten.`;
+  }
+  if (assigned < studentCount) return "Verteile jetzt die Schüler: 3. Schüler zufällig verteilen.";
+  return "Klicke auf einen Platz, um ihn zu ändern, oder auf einen Tisch, um ihn zu verschieben.";
+}
+
 function render() {
   const seats = getSeatsWithNeighbors(state.room);
   const names = renderStudentOptions();
@@ -319,6 +329,7 @@ function render() {
   element("project-title").textContent = `${state.className} • ${studentCount} Schüler`;
   element("project-info").textContent =
     `${state.room.name} • ${assigned}/${studentCount} Schüler platziert`;
+  sidebarContent.querySelector(".selection-hint").textContent = selectionHint(studentCount, seats.length, assigned);
 
   renderStudents(studentList, state.students);
   element("clear-class").hidden = studentCount === 0;
@@ -1749,6 +1760,12 @@ element("export-form").addEventListener("submit", event => {
   window.print();
 });
 window.addEventListener("beforeprint", () => {
+  const date = new Date().toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const heading = `${state.className} · ${state.room.name} · ${date}`;
+  for (const label of document.querySelectorAll(".print-header span")) {
+    label.textContent = heading;
+    label.style.setProperty("--heading-length", heading.length);
+  }
   const includeGrades = element("export-grades").checked;
   for (const legend of document.querySelectorAll(".print-grade-legend")) legend.hidden = !includeGrades;
   const printSelection = { ...selection, fixedSeats: state.fixedSeats };

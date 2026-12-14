@@ -19,7 +19,7 @@
       <div class="tools-flow" role="group" aria-label="Sitzplan erstellen">
         <button type="button" class="tools-flow-step outline" data-dialog="students-dialog" data-dialog-tab="student-list-tab" aria-haspopup="dialog" aria-controls="students-dialog">1. Schüler verwalten</button>
         <span class="tools-flow-chevron" aria-hidden="true"></span>
-        <button type="button" class="tools-flow-step outline" data-dialog="room-dialog" aria-haspopup="dialog" aria-controls="room-dialog">2. Raum verwalten</button>
+        <button type="button" class="tools-flow-step outline" data-dialog="room-dialog" data-dialog-tab="room-layout-tab" aria-haspopup="dialog" aria-controls="room-dialog">2. Raum verwalten</button>
         <span class="tools-flow-chevron" aria-hidden="true"></span>
         <button id="shuffle-btn" type="button" class="tools-flow-step outline">3. Schüler zufällig verteilen</button>
       </div>
@@ -38,7 +38,7 @@
           <img class="sidebar-wordmark" src="./assets/sekimix-wordmark.png" alt="SekiMix" width="92" height="24">
         </div>
         <button id="add-object" type="button" class="outline" data-dialog="new-object-dialog" aria-haspopup="dialog" aria-controls="new-object-dialog">Objekt hinzufügen</button>
-        <p class="hint selection-hint">Wähle ein Objekt oder einen Sitzplatz im Raumplan aus.</p>
+        <p class="hint selection-hint"></p>
         <div id="object-placement" hidden>
           <p id="object-placement-hint" class="hint" role="status"></p>
           <button id="cancel-object-placement" type="button" class="secondary">Abbrechen</button>
@@ -178,14 +178,20 @@
     </aside>
 
     <section class="workspace print-page" aria-label="Raumansicht">
-      <img class="print-logo print-only" src="./assets/logolightmode.png" alt="SekiMix" width="48" height="48">
+      <div class="print-header print-only">
+        <img class="print-logo" src="./assets/logolightmode.png" alt="SekiMix" width="48" height="48">
+        <span></span>
+      </div>
       <p id="room-placement-feedback" class="room-placement-feedback screen-only" role="status"></p>
       <svg id="room-svg" class="screen-only" role="group" aria-label="Raumansicht mit Tischen, Sitzplätzen und Raumobjekten"></svg>
       <svg id="room-svg-print" class="print-only" role="group" aria-label="Raumansicht für den Export"></svg>
       <p class="print-grade-legend print-only" hidden>Vor dem Schrägstrich steht die Qualität, danach die Quantität. · bedeutet „keine Angabe“.</p>
     </section>
     <section class="print-page print-only" aria-label="Raumansicht mit gedrehten Beschriftungen">
-      <img class="print-logo" src="./assets/logolightmode.png" alt="SekiMix" width="48" height="48">
+      <div class="print-header">
+        <img class="print-logo" src="./assets/logolightmode.png" alt="SekiMix" width="48" height="48">
+        <span></span>
+      </div>
       <svg id="room-svg-flipped" role="group" aria-label="Raumansicht mit gedrehten Beschriftungen"></svg>
       <p class="print-grade-legend print-only" hidden>Vor dem Schrägstrich steht die Qualität, danach die Quantität. · bedeutet „keine Angabe“.</p>
     </section>
@@ -209,26 +215,14 @@
       <form method="dialog"><button type="submit" class="dialog-close" aria-label="Schließen">&times;</button></form>
     </div>
     <div class="dialog-tabs" role="tablist" aria-label="Raum verwalten">
-      <button id="room-data-tab" type="button" role="tab" aria-controls="room-data-panel" aria-selected="true">Raumdaten</button>
-      <button id="room-layout-tab" type="button" role="tab" aria-controls="room-layout-panel" aria-selected="false" tabindex="-1">Raumvorlagen</button>
+      <button id="room-layout-tab" type="button" role="tab" aria-controls="room-layout-panel" aria-selected="true" tabindex="0">Raumvorlagen</button>
+      <button id="room-data-tab" type="button" role="tab" aria-controls="room-data-panel" aria-selected="false" tabindex="-1">Raumdaten</button>
       <button id="room-load-tab" type="button" role="tab" aria-controls="room-load-panel" aria-selected="false" tabindex="-1">Raum laden</button>
       <button id="room-save-tab" type="button" role="tab" aria-controls="room-save-panel" aria-selected="false" tabindex="-1">Raum speichern</button>
     </div>
 
     <div class="dialog-panels">
-      <section id="room-data-panel" role="tabpanel" aria-labelledby="room-data-tab">
-        <div class="dialog-panel-content">
-          <form id="room-form" class="dialog-workflow form-grid">
-            <label class="span-all">Raumname<input id="room-name" maxlength="120" required></label>
-            <label>Breite (cm)<input id="room-width" type="number" min="100" max="5000" step="any" required></label>
-            <label>Tiefe (cm)<input id="room-height" type="number" min="100" max="5000" step="any" required></label>
-            <p class="status form-feedback span-all" role="status"></p>
-          </form>
-        </div>
-        <button type="submit" form="room-form" class="dialog-workflow-submit">Raumdaten übernehmen</button>
-      </section>
-
-      <section id="room-layout-panel" role="tabpanel" aria-labelledby="room-layout-tab" inert>
+      <section id="room-layout-panel" role="tabpanel" aria-labelledby="room-layout-tab">
         <div class="dialog-panel-content">
           <form id="layout-form" class="dialog-workflow">
             <fieldset class="dialog-choice">
@@ -255,6 +249,18 @@
           </form>
         </div>
         <button id="apply-layout" type="submit" form="layout-form" class="dialog-workflow-submit" disabled>Vorlagen übernehmen</button>
+      </section>
+
+      <section id="room-data-panel" role="tabpanel" aria-labelledby="room-data-tab" inert>
+        <div class="dialog-panel-content">
+          <form id="room-form" class="dialog-workflow form-grid">
+            <label class="span-all">Raumname<input id="room-name" maxlength="120" required></label>
+            <label>Breite (cm)<input id="room-width" type="number" min="100" max="5000" step="any" required></label>
+            <label>Tiefe (cm)<input id="room-height" type="number" min="100" max="5000" step="any" required></label>
+            <p class="status form-feedback span-all" role="status"></p>
+          </form>
+        </div>
+        <button type="submit" form="room-form" class="dialog-workflow-submit">Raumdaten übernehmen</button>
       </section>
 
       <section id="room-load-panel" role="tabpanel" aria-labelledby="room-load-tab" inert>

@@ -312,6 +312,7 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
       x: 0, y: 0, width: table.width, height: table.height, rx: 5, class: "table-top"
     }));
 
+    const seatWidth = table.width / table.seats.length;
     let selectedChair;
     table.seats.forEach((seat, seatIndex) => {
       const studentId = assignments[seat.id];
@@ -331,8 +332,10 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
 
       const title = svgElement("title");
       title.textContent = label;
-      const hitTop = Math.min(seat.y - CHAIR_RADIUS, table.height / 2);
+      const hitTop = Math.min(seat.y - CHAIR_RADIUS, table.height);
       chair.append(title, svgElement("rect", {
+        x: seatIndex * seatWidth, y: 0, width: seatWidth, height: table.height, fill: "transparent"
+      }), svgElement("rect", {
         x: seat.x - CHAIR_RADIUS, y: hitTop,
         width: 2 * CHAIR_RADIUS, height: seat.y + CHAIR_RADIUS - hitTop, fill: "transparent"
       }), chairGraphic(seat));
@@ -503,7 +506,6 @@ export function connectRoomEditor(svg, {
 
     const groups = group.classList.contains("selected") ? [...svg.querySelectorAll(selectedItemSelector)] : [group];
     const seatId = event.target.closest("[data-seat-id]")?.dataset.seatId;
-    if (seatId && groups.length === 1) return;
 
     const room = getRoom();
     const tables = new Map(room.tables.map(table => [table.id, table]));
@@ -559,7 +561,7 @@ export function connectRoomEditor(svg, {
       svg.classList.remove("dragging");
       if (!drag.group.isConnected) return;
       if (drag.positioned) moveItems(drag.positioned, drag.error);
-      else if (drag.seatId) selectSeat(drag.seatId);
+      else if (drag.seatId && !event.shiftKey) selectSeat(drag.seatId);
       else selectItem(drag.item, event.shiftKey);
       return;
     }
@@ -626,10 +628,7 @@ export function connectRoomEditor(svg, {
     if (object) {
       alignmentGuides.remove();
       placeObject(getObjectPlacement(event, object));
-      return;
     }
-    const seat = event.target.closest("[data-seat-id]");
-    if (seat) selectSeat(seat.dataset.seatId);
   });
   svg.addEventListener("pointerleave", () => {
     if (!getObjectToPlace()) return;
