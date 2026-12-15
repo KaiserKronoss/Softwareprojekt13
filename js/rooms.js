@@ -810,7 +810,7 @@ function createEnsembleLayout(room, layout) {
       type, width, height, x: Math.round(x - width / 2), y: Math.round(y - height / 2), rotation
     });
   }
-  addAt("pult", centerX, centerY);
+  addAt("pult", centerX, centerY, { rotation: 270 });
   const rows = [
     { radius: 150, stands: 5, sharedStands: [2] },
     { radius: 251, stands: 6, sharedStands: [1] },
