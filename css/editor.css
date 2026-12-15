@@ -123,8 +123,8 @@
         stroke-width: var(--object-highlight-width);
     }
 
-    .placement-conflict :is(.table-top, .room-object-surface, .aula-symbol-outline) {
-        stroke: var(--text-color);
+    #room-svg .placement-conflict :is(.table-top, .room-object-surface, .aula-symbol-outline) {
+        stroke: var(--destructive-text);
         stroke-width: var(--object-highlight-width);
         stroke-dasharray: 4 2;
     }
