@@ -19,6 +19,7 @@ test("builds the three stage ensembles within the preset bounds without collisio
     const seats = getSeatsWithNeighbors(room);
     assert.equal(seats.length, chairs + standingPlaces);
     const conductor = room.objects.find(object => object.type === "pult");
+    assert.equal(conductor.rotation, 270, "The straight edge of the podium faces the audience");
     assert.ok(seats.every(seat => seat.y < conductor.y + conductor.height / 2));
     assert.ok(room.objects.filter(object => percussion.includes(object.type)).every(object => object.y < conductor.y));
     assert.deepEqual(room.objects.filter(object => ["marimba", "schlagzeug"].includes(object.type))
