@@ -375,6 +375,7 @@ function render() {
   updateLoadButtons();
 }
 
+
 function updateLoadButtons() {
   const fromFile = loadRoomForm.elements.source.value === "file";
   element("load-room-browser-field").hidden = fromFile;
@@ -1026,7 +1027,7 @@ tableSeatOptions.addEventListener("click", event => {
 
 connectRoomEditor(roomSvg, {
   getRoom: () => state.room,
-  getObjectToPlace: () => placement?.object,
+  getObjectToPlace: () => placement?.object,  //? gibt einfach undefiened zurück wenn placement undefined ist
   showPlacementError,
   placeObject(object) {
     const isTable = object.type === "table";

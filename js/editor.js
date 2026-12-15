@@ -399,12 +399,12 @@ export function connectRoomEditor(svg, {
   let areaSelecting;
   let lastWheelTime = -Infinity;
 
-  function roomPoint(event) {
-    const point = new DOMPoint(event.clientX, event.clientY);
+  function roomPoint(event) {  //transformiert Bildschirmkoordinaten in Koordinaten auf dem SVG
+    const point = new DOMPoint(event.clientX, event.clientY); 
     return point.matrixTransform(svg.getScreenCTM().inverse());
   }
 
-  function isInRoom(event) {
+  function isInRoom(event) {   //überprüft ob 
     const { x, y } = roomPoint(event);
     const { widthCm, heightCm } = getRoom();
     return x >= 0 && y >= 0 && x <= widthCm && y <= heightCm;
