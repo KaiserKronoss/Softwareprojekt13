@@ -98,6 +98,10 @@
     fill: var(--text-color);
 }
 
+.room-object.occupied .aula-symbol-mark {
+    opacity: 0.18;
+}
+
 .room-object[data-object-id] {
     cursor: grab;
 }
