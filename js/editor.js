@@ -3,7 +3,7 @@ import {
   CHAIR_LINE_HALF_LENGTH, CHAIR_LINE_OFFSET_Y, CHAIR_LINE_WIDTH, CHAIR_RADIUS,
   DIRECTIONS, fitRoomItem, getChairBounds, getRoomAlignmentGuides, getRoomItemPlacementError,
   getRoomItemsForMovement, getRoomObjects, getRoomPlacementConflicts, getTableBounds, getTableSeatPositions,
-  getTabletopBounds, isAulaStage, ROOM_OBJECT_TYPES, roomWithItemPositions, snapRoomItemsToGrid
+  getTabletopBounds, isAulaStage, isStandaloneSeat, ROOM_OBJECT_TYPES, roomWithItemPositions, snapRoomItemsToGrid
 } from "./rooms.js";
 import { AULA_SYMBOLS } from "./aula-symbols.js";
 import { formatStudentGrades } from "./student-grades.js";
@@ -361,14 +361,14 @@ export function renderRoom(svg, room, students, assignments = {}, selection = {}
   const selectedObjectGroups = [];
   for (const object of getRoomObjects(room)) {
     const group = roomObjectGraphic(object, labelRotation);
-    if (object.type === "sitzplatz") {
+    if (isStandaloneSeat(object)) {
       const studentId = assignments[object.id];
       const student = studentsById.get(studentId);
       const fixed = selection.fixedSeats?.includes(object.id);
-      group.querySelector("title").textContent = `Sitzplatz · ${student?.name ?? "frei"}${fixed ? " (fixiert)" : ""}`;
+      group.querySelector("title").textContent = `${ROOM_OBJECT_TYPES[object.type].label} · ${student?.name ?? "frei"}${fixed ? " (fixiert)" : ""}`;
       group.classList.toggle("fixed", Boolean(fixed));
       if (student) {
-        group.querySelector(".aula-symbol-mark")?.remove();
+        group.classList.add("occupied");
         const grades = includeGrades ? formatStudentGrades(student) : "";
         addSeatLabels(group, { ...object, seats: [object] }, 0, seatNames.get(studentId), grades ? [grades] : [],
           measure, labelRotation);

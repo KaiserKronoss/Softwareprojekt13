@@ -8,7 +8,7 @@ import { parseXlsx } from "./excel-import.js";
 import {
   addRoomObject, addTable, AULA_LAYOUTS, AULA_STAGE, checkTableSize, createLayout, defaultBoard, DEFAULT_LAYOUT_TABLE_COUNTS, DEFAULT_TABLE,
   fitRoomItem, getRoomItemPlacementError, getRoomObjects, getRoomPlacementConflicts, getSeats, getSeatsWithNeighbors,
-  getTableSeatPositions, isAulaStage, MIN_WIDTH_PER_SEAT, resizeRoom, ROOM_OBJECT_TYPES,
+  getTableSeatPositions, isAulaStage, isStandaloneSeat, MIN_WIDTH_PER_SEAT, resizeRoom, ROOM_OBJECT_TYPES,
   roomWithItemPositions, rotateTableAndFit, updateRoomItemDimensions, updateTable
 } from "./rooms.js";
 import {
@@ -214,7 +214,7 @@ function updateSeatPlacement() {
   }
 
   const previousSeat = Object.keys(state.assignments).find(id => state.assignments[id] === student.id);
-  studentDetail.textContent = previousSeat ? "Hat bereits einen Sitzplatz" : "Hat noch keinen Sitzplatz";
+  studentDetail.textContent = previousSeat ? "Hat bereits einen Platz" : "Hat noch keinen Platz";
   const occupant = state.students.find(item => item.id === occupantId);
   if (occupant && previousSeat) {
     const firstName = student.name.trim().split(/\s+/)[0];
@@ -250,7 +250,9 @@ function renderSeatPanel(names) {
   element("seat-panel").hidden = seatIndex === -1 && !standaloneSeat;
   if (element("seat-panel").hidden) return;
 
-  element("seat-title").textContent = standaloneSeat ? "Sitzplatz bearbeiten" : `Platz ${seatIndex + 1} bearbeiten`;
+  element("seat-title").textContent = standaloneSeat
+    ? `${ROOM_OBJECT_TYPES[selectedRoomObject().type].label} bearbeiten`
+    : `Platz ${seatIndex + 1} bearbeiten`;
   const occupant = names.get(state.assignments[selection.seatId]);
   element("seat-occupant").textContent = occupant ?? "Platz frei";
   element("clear-seat").hidden = !occupant;
@@ -259,7 +261,7 @@ function renderSeatPanel(names) {
   element("fix-seat").checked = state.fixedSeats.includes(selection.seatId);
   element("seat-fix-detail").textContent = occupant
     ? "Bei zufälliger Verteilung bleibt der Schüler hier."
-    : "Sobald hier jemand sitzt, kannst du den Platz fixieren.";
+    : "Sobald der Platz belegt ist, kannst du ihn fixieren.";
   updateSeatPlacement();
 }
 
@@ -1057,12 +1059,13 @@ connectRoomEditor(roomSvg, {
       if (singleRoomObject && !warning) return `${ROOM_OBJECT_TYPES[items[0].type].label} verschoben.`;
     }, element(singleRoomObject ? "room-object-feedback" : "table-feedback"));
   },
-  async selectItem({ id, type }, extend) {
+  async selectItem(item, extend) {
+    const { id, type } = item;
     let tableIds = extend ? selection.tableIds : [];
     let objectIds = extend ? selection.objectIds : [];
     if (type === "table") tableIds = toggleId(tableIds, id);
     else objectIds = toggleId(objectIds, id);
-    const seatId = type === "sitzplatz" && !extend ? id : "";
+    const seatId = isStandaloneSeat(item) && !extend ? id : "";
     if (await selectItems(tableIds, objectIds, seatId)) {
       render();
       if ((type === "table" || seatId) && !extend) sidebarContent.scrollTop = 0;
@@ -1185,7 +1188,7 @@ function connectRoomTemplateOptions() {
   }
   for (const [value, title] of Object.entries(AULA_LAYOUTS)) {
     const room = createLayout({ ...AULA_STAGE, tables: [], objects: [] }, value);
-    addRoomTemplateOption(layouts, "layout", value, title, room, `${getSeats(room).length} Stühle`);
+    addRoomTemplateOption(layouts, "layout", value, title, room, `${getSeats(room).length} Plätze`);
   }
 
   return { sizePreview, layoutPreview };
@@ -1216,7 +1219,7 @@ function layoutCapacityLabel(room) {
   const tables = room.tables.length;
   if (isAulaStage(room) && !tables) {
     const stands = room.objects.filter(object => object.type === "notenstaender").length;
-    return `${stands} Notenpulte · ${getSeats(room).length} Sitzplätze`;
+    return `${stands} Notenpulte · ${getSeats(room).length} Plätze`;
   }
   return `${tables} ${tables === 1 ? "Tisch" : "Tische"} · ${getSeats(room).length} Plätze`;
 }
@@ -1436,7 +1439,7 @@ async function removeSelectedItems() {
       state.room.tables = state.room.tables.filter(table => !tableIds.has(table.id));
     }
     if (objectIds.size) {
-      removeSeats(getRoomObjects(state.room).filter(object => object.type === "sitzplatz" && objectIds.has(object.id)));
+      removeSeats(getRoomObjects(state.room).filter(object => isStandaloneSeat(object) && objectIds.has(object.id)));
       state.room.objects = getRoomObjects(state.room).filter(object => !objectIds.has(object.id));
     }
     setItemSelection([]);

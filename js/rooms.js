@@ -54,9 +54,13 @@ export function getSeats(room) {
   return [...room.tables.flatMap(getTableSeats), ...getStandaloneSeats(room)];
 }
 
+export function isStandaloneSeat({ type }) {
+  return type === "sitzplatz" || type === "stehplatz";
+}
+
 function getStandaloneSeats(room) {
   const stage = isAulaStage(room);
-  return getRoomObjects(room).filter(({ type }) => type === "sitzplatz").map(({ id, x, y, width, height }) => ({
+  return getRoomObjects(room).filter(isStandaloneSeat).map(({ id, x, y, width, height }) => ({
     id, x: x + width / 2, y: y + height / 2,
     ...(stage ? { frontDepth: room.heightCm - y - height / 2 } : {})
   }));
@@ -806,7 +810,7 @@ function createEnsembleLayout(room, layout) {
       type, width, height, x: Math.round(x - width / 2), y: Math.round(y - height / 2), rotation
     });
   }
-  addAt("pult", centerX, centerY);
+  addAt("pult", centerX, centerY, { rotation: 270 });
   const rows = [
     { radius: 150, stands: 5, sharedStands: [2] },
     { radius: 251, stands: 6, sharedStands: [1] },
@@ -829,8 +833,10 @@ function createEnsembleLayout(room, layout) {
     }
   }
   if (percussion) {
-    addAt("marimba", 259, 75);
-    addAt("schlagzeug", 516, 81);
+    addAt("marimba", 259, 125);
+    addAt("stehplatz", 259, 40);
+    addAt("schlagzeug", 881, 150);
+    addAt("sitzplatz", 881, 40);
     for (let index = 0; index < 7; index++) {
       const y = 204 + index * 55;
       addAt("stehplatz", 85, y, { size: 44 });

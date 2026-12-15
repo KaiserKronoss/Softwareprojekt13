@@ -98,6 +98,10 @@
     fill: var(--text-color);
 }
 
+.room-object.occupied .aula-symbol-mark {
+    opacity: 0.18;
+}
+
 .room-object[data-object-id] {
     cursor: grab;
 }
@@ -123,8 +127,8 @@
         stroke-width: var(--object-highlight-width);
     }
 
-    .placement-conflict :is(.table-top, .room-object-surface, .aula-symbol-outline) {
-        stroke: var(--text-color);
+    #room-svg .placement-conflict :is(.table-top, .room-object-surface, .aula-symbol-outline) {
+        stroke: var(--destructive-text);
         stroke-width: var(--object-highlight-width);
         stroke-dasharray: 4 2;
     }

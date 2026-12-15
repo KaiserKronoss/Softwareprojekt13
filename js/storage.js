@@ -1,5 +1,5 @@
 // Projekt und gespeicherte Vorlagen liegen im Browser. JSON-Dateien lassen sich weitergeben.
-import { checkRoomSize, checkTableSize, defaultBoard, fitRoomObject, fitTablePosition, getSeats } from "./rooms.js";
+import { checkRoomSize, checkTableSize, defaultBoard, fitRoomObject, fitTablePosition, getSeats, isStandaloneSeat } from "./rooms.js";
 import { readStudentGender, readStudentGrades } from "./students.js";
 
 const STORAGE_KEY = "sitzplan-generator";
@@ -39,7 +39,7 @@ export function readRoom(data) {
     return fitRoomObject(room, { id: getId(id, objectIds, "eine Objekt-ID"), type, x, y, width, height, rotation });
   });
   const tableIds = new Set();
-  const seatIds = new Set(room.objects.filter(object => object.type === "sitzplatz").map(object => object.id));
+  const seatIds = new Set(room.objects.filter(isStandaloneSeat).map(object => object.id));
 
   for (const entry of getEntries(data.tables, "die Tische")) {
     if (!entry || typeof entry.rotation !== "number") invalid("einen Tisch");
